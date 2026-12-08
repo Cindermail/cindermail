@@ -240,6 +240,7 @@ test("schema.sql matches the migration chain", () => {
     "0008_add_short_id.sql",
     "0009_add_webview.sql",
     "0010_add_inbox.sql",
+    "0011_index_deleted_inbox.sql",
   ]) {
     upgraded.exec(migrationFile(name));
   }

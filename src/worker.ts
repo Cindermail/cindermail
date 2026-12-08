@@ -22,7 +22,7 @@ import {
 } from "./core/db.ts";
 import { createDispatcher } from "./core/dispatch.ts";
 import { handleInboundEmail, type InboxContext, type WebviewContext } from "./core/email.ts";
-import { inboxKey, purgeInbox } from "./core/inbox.ts";
+import { inboxKey, purgeDeleted, purgeInbox } from "./core/inbox.ts";
 import { createR2BlobStore } from "./storage/r2.ts";
 import { deleteExpiredSessions, handleInboxRequest } from "./web/inbox-api.ts";
 import { sendExpiryWarnings } from "./core/expiry-warning.ts";
@@ -166,7 +166,7 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
         const bucket = rawEnv.INBOX;
         ctx.waitUntil(
           new Promise((resolve) => setTimeout(resolve, 3000))
-            .then(() => purgeInbox({ db: createD1Executor(rawEnv.DB), blobs: createR2BlobStore(bucket) }))
+            .then(() => purgeDeleted({ db: createD1Executor(rawEnv.DB), blobs: createR2BlobStore(bucket) }))
             .catch((err) => console.warn(`inbox purge skipped: ${err instanceof Error ? err.message : String(err)}`))
         );
       }

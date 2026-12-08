@@ -286,9 +286,26 @@ export async function revokeAddress(db: SqlExecutor, owner: OwnerRef, address: s
     owner.id
   );
   if (result.changes > 0) {
+    await markInboxMailDeleted(db, owner, address);
     await incrementTorchedCounter(db);
   }
   return result.changes > 0;
+}
+
+// Torching takes the address's stored inbox mail with it. Reads of that mail
+// already stop with the address; this marks it so the cleanup that follows
+// the command can erase it without searching. A database without the inbox
+// tables must still be able to torch.
+async function markInboxMailDeleted(db: SqlExecutor, owner: OwnerRef, address?: string): Promise<void> {
+  try {
+    await db.run(
+      `UPDATE inbox_messages SET deleted = 1, summary = ''
+       WHERE owner_type = ? AND owner_id = ? AND deleted = 0${address === undefined ? "" : " AND address = ?"}`,
+      ...(address === undefined ? [owner.type, owner.id] : [owner.type, owner.id, address])
+    );
+  } catch (err) {
+    console.warn(`inbox mail not marked: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 // Same effect as revokeAddress on every address /list would show, in one
@@ -306,6 +323,7 @@ export async function revokeAllAddresses(db: SqlExecutor, owner: OwnerRef): Prom
     now
   );
   if (result.changes > 0) {
+    await markInboxMailDeleted(db, owner);
     await incrementTorchedCounter(db, result.changes);
   }
   return result.changes;

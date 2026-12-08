@@ -7,6 +7,7 @@ import {
   deleteInboxMessage,
   inboxKey,
   listInbox,
+  purgeDeleted,
   purgeInbox,
   readInboxAttachment,
   readInboxMessage,
@@ -104,7 +105,8 @@ test("torch, torch all, delete and turning it off hide mail at once and the purg
     assert.equal(c.objects.size, 2, name);
     await remove(c);
     assert.deepEqual(await listInbox(c.inbox, owner("u1")), [], name);
-    await purgeInbox(c.inbox);
+    // The cheap pass that follows a command is enough for all of these.
+    await purgeDeleted(c.inbox);
     assert.equal(c.objects.size, 0, name);
     assert.equal(c.raw.prepare("SELECT COUNT(*) AS n FROM inbox_messages").get()!.n, 0, name);
   }
@@ -135,4 +137,20 @@ test("mail still delivers if inbox storage fails", async () => {
     allowed: async () => true,
   });
   assert.equal(delivered, 1);
+});
+
+test("the daily sweep catches expiry, in more than one batch", async () => {
+  const { db, raw, objects, inbox, receive } = await setup();
+  await setInboxSettings(db, owner("u1"), true, 7);
+  for (let i = 0; i < 95; i++) await receive();
+  raw.exec("UPDATE addresses SET permanent = 0, expires_at = 0");
+  assert.equal(await purgeDeleted(inbox), 0);
+  assert.equal(await purgeInbox(inbox), 95);
+  assert.equal(objects.size, 0);
+});
+
+test("finding mail to erase uses its index instead of reading everything", async () => {
+  const { raw } = await setup();
+  const plan = JSON.stringify(raw.prepare("EXPLAIN QUERY PLAN SELECT id, files FROM inbox_messages WHERE deleted = 1 LIMIT 90").all());
+  assert.match(plan, /idx_inbox_messages_deleted/);
 });

@@ -108,6 +108,8 @@ CREATE TABLE inbox_messages (
   deleted INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX idx_inbox_messages_owner ON inbox_messages(owner_type, owner_id, received_at);
+-- Only rows waiting to be erased, so finding them reads nothing else.
+CREATE INDEX idx_inbox_messages_deleted ON inbox_messages(deleted) WHERE deleted = 1;
 
 -- Web inbox sign-ins. Only a hash of each session token is stored, so reading
 -- this table doesn't let anyone use one.

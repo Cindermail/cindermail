@@ -5,7 +5,7 @@
 //
 // One rule makes deletion safe: every read joins against a live address. A
 // torched or expired address takes its mail out of sight in the same moment,
-// from every code path, and purgeInbox then erases the stored objects.
+// from every code path, and a purge then erases the stored objects.
 import type { SqlExecutor } from "./storage.ts";
 import type { OwnerRef, ParsedMail } from "./types.ts";
 
@@ -266,9 +266,52 @@ export async function clearInbox(db: SqlExecutor, owner: OwnerRef): Promise<numb
   return result.changes;
 }
 
-// Erases everything no longer visible to anyone, and the oldest mail of any
-// owner over the size cap. Bounded per run; the rest goes on the next one.
-export async function purgeInbox(inbox: Pick<Inbox, "db" | "blobs">, limit = 100): Promise<number> {
+// D1 allows 100 bound values in one statement.
+const PURGE_BATCH = 90;
+// Bounds one run. Anything left goes on the next.
+const MAX_BATCHES = 50;
+
+type Dead = { id: string; files: number };
+
+// Objects first: if that fails, the rows stay and are retried.
+async function erase(inbox: Pick<Inbox, "db" | "blobs">, dead: Dead[]): Promise<void> {
+  if (!dead.length) {
+    return;
+  }
+  await inbox.blobs.delete(
+    dead.flatMap(({ id, files }) => [bodyKey(id), ...Array.from({ length: files }, (_, i) => fileKey(id, i))])
+  );
+  await inbox.db.run(
+    `DELETE FROM inbox_messages WHERE id IN (${dead.map(() => "?").join(", ")})`,
+    ...dead.map((row) => row.id)
+  );
+}
+
+async function eraseAll(inbox: Pick<Inbox, "db" | "blobs">, next: () => Promise<Dead[]>): Promise<number> {
+  let total = 0;
+  for (let batch = 0; batch < MAX_BATCHES; batch++) {
+    const dead = await next();
+    await erase(inbox, dead);
+    total += dead.length;
+    if (dead.length < PURGE_BATCH) {
+      break;
+    }
+  }
+  return total;
+}
+
+// Cheap enough to run after every command: it only ever reads rows already
+// marked, through their own index.
+export async function purgeDeleted(inbox: Pick<Inbox, "db" | "blobs">): Promise<number> {
+  return eraseAll(inbox, () =>
+    inbox.db.all<Dead>(`SELECT id, files FROM inbox_messages WHERE deleted = 1 LIMIT ?`, PURGE_BATCH)
+  );
+}
+
+// The full sweep, which reads all stored mail, so it belongs on the daily cron
+// only: mail on expired addresses or past its time, and the oldest mail of any
+// owner over the size cap.
+export async function purgeInbox(inbox: Pick<Inbox, "db" | "blobs">): Promise<number> {
   const now = Math.floor(Date.now() / 1000);
   await inbox.db.run(
     `UPDATE inbox_messages SET deleted = 1, summary = '' WHERE id IN (
@@ -279,21 +322,17 @@ export async function purgeInbox(inbox: Pick<Inbox, "db" | "blobs">, limit = 100
      )`,
     INBOX_MAX_BYTES
   );
-  const dead = await inbox.db.all<{ id: string; files: number }>(
-    `SELECT m.id, m.files FROM inbox_messages m
-     LEFT JOIN addresses a ON a.address = m.address AND a.owner_type = m.owner_type AND a.owner_id = m.owner_id
-       AND a.revoked = 0 AND (a.permanent = 1 OR a.expires_at > ?)
-     LEFT JOIN owner_preferences p ON p.owner_type = m.owner_type AND p.owner_id = m.owner_id AND p.inbox = 1
-     WHERE m.deleted = 1 OR a.address IS NULL OR p.owner_id IS NULL OR m.received_at + p.inbox_days * 86400 <= ?
-     LIMIT ?`,
-    now,
-    now,
-    limit
+  return eraseAll(inbox, () =>
+    inbox.db.all<Dead>(
+      `SELECT m.id, m.files FROM inbox_messages m
+       LEFT JOIN addresses a ON a.address = m.address AND a.owner_type = m.owner_type AND a.owner_id = m.owner_id
+         AND a.revoked = 0 AND (a.permanent = 1 OR a.expires_at > ?)
+       LEFT JOIN owner_preferences p ON p.owner_type = m.owner_type AND p.owner_id = m.owner_id AND p.inbox = 1
+       WHERE m.deleted = 1 OR a.address IS NULL OR p.owner_id IS NULL OR m.received_at + p.inbox_days * 86400 <= ?
+       LIMIT ?`,
+      now,
+      now,
+      PURGE_BATCH
+    )
   );
-  for (const { id, files } of dead) {
-    // Objects first: if this fails, the row stays and is retried.
-    await inbox.blobs.delete([bodyKey(id), ...Array.from({ length: files }, (_, i) => fileKey(id, i))]);
-    await inbox.db.run(`DELETE FROM inbox_messages WHERE id = ?`, id);
-  }
-  return dead.length;
 }

@@ -31,7 +31,7 @@ import {
   inboxUsage,
   type Inbox,
   listInbox,
-  purgeInbox,
+  purgeDeleted,
   readInboxAttachment,
   readInboxMessage,
   setInboxSettings,
@@ -367,7 +367,7 @@ export async function handleInboxRequest(request: Request, deps: InboxWebDeps, c
     const body = (await request.json().catch(() => ({}))) as Action;
     const result = await act(deps, user.owner, body);
     // Anything just removed is erased right away rather than at night.
-    const purge = purgeInbox(deps.inbox).catch(() => 0);
+    const purge = purgeDeleted(deps.inbox).catch(() => 0);
     if (ctx) ctx.waitUntil(purge);
     else await purge;
     return json(result);
