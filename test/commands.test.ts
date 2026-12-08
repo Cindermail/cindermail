@@ -379,3 +379,12 @@ test("PUBLIC_URL is normalised to a full URL", () => {
   assert.equal(normalizePublicUrl("   "), undefined);
   assert.equal(normalizePublicUrl(undefined), undefined);
 });
+
+test("a per-owner address cap overrides the deployment's default", async () => {
+  const { db } = testDb();
+  const capped = buildCommandConfig({}, { maxActiveAddressesFor: async (o) => (o.id === "big" ? 20 : 0) });
+  const send = (user: string, name: string) => handleInteraction(command(user, name, []), db, createFn, capped);
+
+  assert.match(replyText(await send("big", "list")), /^0\/20 active addresses/);
+  assert.match(replyText(await send("small", "new")), /already have 0\/0/);
+});

@@ -1,5 +1,5 @@
 import { createAddress } from "../../core/db.ts";
-import { buildCommandConfig } from "../../core/config.ts";
+import { buildCommandConfig, type CommandConfig } from "../../core/config.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
 import { createMailtmAddress } from "../../receivers/mailtm/address.ts";
 import { verifySlackSignature } from "./slack-rest.ts";
@@ -29,7 +29,8 @@ function usesOwnDomain(env: SlackWebhookEnv): boolean {
 export async function handleSlackCommandRequest(
   request: Request,
   env: SlackWebhookEnv,
-  db: SqlExecutor
+  db: SqlExecutor,
+  overrides?: Partial<CommandConfig>
 ): Promise<Response> {
   if (!env.SLACK_SIGNING_SECRET) {
     return new Response("Slack not configured on this Worker", { status: 500 });
@@ -62,7 +63,7 @@ export async function handleSlackCommandRequest(
     return new Response("malformed slash command payload", { status: 400 });
   }
 
-  const config = buildCommandConfig(env as Record<string, string | undefined>);
+  const config = buildCommandConfig(env as Record<string, string | undefined>, overrides);
   const domain = env.DISPOSABLE_DOMAIN;
   const createAddressFn = usesOwnDomain(env)
     ? (

@@ -2,6 +2,8 @@
 // env vars rather than hardcoded. Defaults suit a deployment other people can
 // reach; someone running it just for themselves can raise every
 // RATE_LIMIT_*_MAX, or set it to 0 to drop that command's limit entirely.
+import type { OwnerRef } from "./types.ts";
+
 export interface RateLimitConfig {
   windowSeconds: number;
   maxCount: number;
@@ -9,6 +11,10 @@ export interface RateLimitConfig {
 
 export interface CommandConfig {
   maxActiveAddresses: number;
+  // Per-owner version of the cap above, for a deployment that wraps this one
+  // and has its own idea of who gets how many. Unset (the normal case) means
+  // everyone gets maxActiveAddresses.
+  maxActiveAddressesFor?: (owner: OwnerRef) => Promise<number>;
   addressTtlSeconds: number;
   rateLimits: Record<string, RateLimitConfig | null>;
   // Whether this deployment can build "View full email" links at all, which
@@ -55,7 +61,14 @@ export function normalizePublicUrl(value: string | undefined): string | undefine
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-export function buildCommandConfig(env: Record<string, string | undefined>): CommandConfig {
+export function maxAddressesFor(config: CommandConfig, owner: OwnerRef): Promise<number> {
+  return config.maxActiveAddressesFor?.(owner) ?? Promise.resolve(config.maxActiveAddresses);
+}
+
+export function buildCommandConfig(
+  env: Record<string, string | undefined>,
+  overrides: Partial<CommandConfig> = {}
+): CommandConfig {
   return {
     maxActiveAddresses: parseIntEnv(env.MAX_ACTIVE_ADDRESSES, 5),
     webviewAvailable: normalizePublicUrl(env.PUBLIC_URL) !== undefined,
@@ -69,5 +82,6 @@ export function buildCommandConfig(env: Record<string, string | undefined>): Com
       remind: rateLimitFromEnv(env, "RATE_LIMIT_REMIND", 60, 15),
       webview: rateLimitFromEnv(env, "RATE_LIMIT_WEBVIEW", 60, 15),
     },
+    ...overrides,
   };
 }

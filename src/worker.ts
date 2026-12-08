@@ -4,7 +4,7 @@ import { createTelegramAdapter } from "./adapters/telegram/index.ts";
 import { handleTelegramWebhookRequest } from "./adapters/telegram/webhook.ts";
 import { createSlackAdapter } from "./adapters/slack/index.ts";
 import { handleSlackCommandRequest, handleSlackInteractionRequest } from "./adapters/slack/webhook.ts";
-import { buildCommandConfig, normalizePublicUrl } from "./core/config.ts";
+import { buildCommandConfig, normalizePublicUrl, type CommandConfig } from "./core/config.ts";
 import { handleInteraction, type DiscordInteraction } from "./adapters/discord/interactions.ts";
 import {
   backfillShortIds,
@@ -109,206 +109,214 @@ function buildAdapters(env: Env): MailAdapter[] {
   return adapters;
 }
 
-export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    const url = new URL(request.url);
+// The Worker, built so another project can depend on this one and adjust
+// command settings per deployment (for example a per-owner address cap)
+// without copying any of it. `extend` runs per request because it usually
+// needs env, such as the database.
+export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
+  return {
+    async fetch(request: Request, env: Env): Promise<Response> {
+      const url = new URL(request.url);
 
-    if (request.method === "GET" && url.pathname === "/") {
-      return new Response(renderCounterPage(pkg.version), {
-        headers: {
-          "Content-Type": "text/html; charset=utf-8",
-          "X-Content-Type-Options": "nosniff",
-          // The page is one inline <style>, one inline <script> and a
-          // same-origin fetch to /counters; nothing else is allowed to load.
-          "Content-Security-Policy":
-            "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-        },
-      });
-    }
-
-    if (request.method === "POST" && url.pathname === "/telegram-webhook") {
-      return handleTelegramWebhookRequest(request, env, createD1Executor(env.DB));
-    }
-
-    if (request.method === "POST" && url.pathname === "/slack/commands") {
-      return handleSlackCommandRequest(request, env, createD1Executor(env.DB));
-    }
-
-    if (request.method === "POST" && url.pathname === "/slack/interactions") {
-      return handleSlackInteractionRequest(request, env, createD1Executor(env.DB));
-    }
-
-    // /v/<id> is the page, /v/<id>/data the sealed body it fetches. Neither
-    // is authenticated beyond the unguessable id, which is all the id is
-    // worth: without the key from the link's fragment, the ciphertext is
-    // noise, and the fragment never arrives here.
-    if (request.method === "GET" && url.pathname.startsWith("/v/")) {
-      const rest = url.pathname.slice("/v/".length);
-      const wantsData = rest.endsWith("/data");
-      const id = wantsData ? rest.slice(0, -"/data".length) : rest;
-      if (!isWebviewId(id)) {
-        return new Response("not found", { status: 404 });
-      }
-
-      if (!wantsData) {
-        return new Response(renderWebviewPage(), {
+      if (request.method === "GET" && url.pathname === "/") {
+        return new Response(renderCounterPage(pkg.version), {
           headers: {
             "Content-Type": "text/html; charset=utf-8",
             "X-Content-Type-Options": "nosniff",
-            "Referrer-Policy": "no-referrer",
-            // Inherited by the sandboxed iframe holding the email, which is
-            // what blocks the sender's remote images and trackers from
-            // loading. img-src allows data: so inlined images still render.
+            // The page is one inline <style>, one inline <script> and a
+            // same-origin fetch to /counters; nothing else is allowed to load.
             "Content-Security-Policy":
-              "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; font-src data:; frame-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-            // A webview link is a bearer token in a URL. Keep it out of
-            // every cache between here and the browser.
-            "Cache-Control": "no-store",
+              "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
           },
         });
       }
 
-      const sealed = await getWebviewMessage(createD1Executor(env.DB), id);
-      if (!sealed) {
-        // 410 rather than 404 so the page can tell "expired, that was
-        // expected" from "never existed".
-        return new Response("gone", { status: 410, headers: { "Cache-Control": "no-store" } });
+      if (request.method === "POST" && url.pathname === "/telegram-webhook") {
+        return handleTelegramWebhookRequest(request, env, createD1Executor(env.DB), extend?.(env));
       }
-      return Response.json(
-        { iv: sealed.iv, ct: sealed.ciphertext },
-        { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } }
+
+      if (request.method === "POST" && url.pathname === "/slack/commands") {
+        return handleSlackCommandRequest(request, env, createD1Executor(env.DB), extend?.(env));
+      }
+
+      if (request.method === "POST" && url.pathname === "/slack/interactions") {
+        return handleSlackInteractionRequest(request, env, createD1Executor(env.DB));
+      }
+
+      // /v/<id> is the page, /v/<id>/data the sealed body it fetches. Neither
+      // is authenticated beyond the unguessable id, which is all the id is
+      // worth: without the key from the link's fragment, the ciphertext is
+      // noise, and the fragment never arrives here.
+      if (request.method === "GET" && url.pathname.startsWith("/v/")) {
+        const rest = url.pathname.slice("/v/".length);
+        const wantsData = rest.endsWith("/data");
+        const id = wantsData ? rest.slice(0, -"/data".length) : rest;
+        if (!isWebviewId(id)) {
+          return new Response("not found", { status: 404 });
+        }
+
+        if (!wantsData) {
+          return new Response(renderWebviewPage(), {
+            headers: {
+              "Content-Type": "text/html; charset=utf-8",
+              "X-Content-Type-Options": "nosniff",
+              "Referrer-Policy": "no-referrer",
+              // Inherited by the sandboxed iframe holding the email, which is
+              // what blocks the sender's remote images and trackers from
+              // loading. img-src allows data: so inlined images still render.
+              "Content-Security-Policy":
+                "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; font-src data:; frame-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+              // A webview link is a bearer token in a URL. Keep it out of
+              // every cache between here and the browser.
+              "Cache-Control": "no-store",
+            },
+          });
+        }
+
+        const sealed = await getWebviewMessage(createD1Executor(env.DB), id);
+        if (!sealed) {
+          // 410 rather than 404 so the page can tell "expired, that was
+          // expected" from "never existed".
+          return new Response("gone", { status: 410, headers: { "Cache-Control": "no-store" } });
+        }
+        return Response.json(
+          { iv: sealed.iv, ct: sealed.ciphertext },
+          { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } }
+        );
+      }
+
+      if (request.method === "GET" && url.pathname === "/counters") {
+        const now = Date.now();
+        if (!countersMemo || now - countersMemo.at > COUNTERS_TTL_MS) {
+          countersMemo = { at: now, value: await getCounters(createD1Executor(env.DB)) };
+        }
+        const counters = countersMemo.value;
+        // Public and unauthenticated, and the user count is a full scan of the
+        // addresses table. Cache so hammering this can't run up D1 reads; the
+        // page's own client-side cache only hits this every 30 minutes at
+        // most anyway, so nothing here needs to be fresher.
+        return Response.json(counters, {
+          headers: { "Cache-Control": "public, max-age=300" },
+        });
+      }
+
+      if (request.method === "POST" && url.pathname === "/interactions") {
+        const signature = request.headers.get("X-Signature-Ed25519");
+        const timestamp = request.headers.get("X-Signature-Timestamp");
+        if (!signature || !timestamp) {
+          return new Response("missing signature headers", { status: 401 });
+        }
+        if (Number(request.headers.get("Content-Length") ?? 0) > MAX_SIGNED_BODY_BYTES) {
+          return new Response("payload too large", { status: 413 });
+        }
+        const rawBody = await request.text();
+
+        const isValid = await verifyKey(rawBody, signature, timestamp, env.DISCORD_PUBLIC_KEY);
+        if (!isValid) {
+          return new Response("invalid request signature", { status: 401 });
+        }
+        // verifyKey proves Discord signed this, not when. Same 5-minute window
+        // the Slack handler enforces, so a captured request can't be replayed.
+        if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {
+          return new Response("stale request", { status: 401 });
+        }
+
+        let interaction: DiscordInteraction;
+        try {
+          interaction = JSON.parse(rawBody) as DiscordInteraction;
+        } catch {
+          return new Response("malformed interaction payload", { status: 400 });
+        }
+
+        if (interaction.type === 1) {
+          return Response.json({ type: 1 });
+        }
+
+        if (interaction.type === 2 || interaction.type === 3) {
+          const db = createD1Executor(env.DB);
+          const config = buildCommandConfig(env as Record<string, string | undefined>, extend?.(env));
+          const domain = env.DISPOSABLE_DOMAIN;
+          // The only thing that actually differs between the two modes:
+          // where a new address comes from. createMailtmAddress already
+          // matches CreateAddressFn's signature, createAddress needs the
+          // domain bound in.
+          const createAddressFn = usesOwnDomain(env)
+            ? (
+                executor: ReturnType<typeof createD1Executor>,
+                owner: OwnerRef,
+                ttl: number,
+                permanent: boolean,
+                note: string | null
+              ) => createAddress(executor, owner, domain as string, ttl, permanent, note)
+            : createMailtmAddress;
+          const result = await handleInteraction(interaction, db, createAddressFn, config);
+          return Response.json(result);
+        }
+
+        return new Response("unsupported interaction type", { status: 400 });
+      }
+
+      return new Response("not found", { status: 404 });
+    },
+
+    async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
+      const db = createD1Executor(env.DB);
+      const dispatcher = createDispatcher(buildAdapters(env));
+      await handleInboundEmail(
+        { to: message.to, from: message.from, raw: message.raw },
+        db,
+        dispatcher,
+        webviewContext(env)
       );
-    }
+    },
 
-    if (request.method === "GET" && url.pathname === "/counters") {
-      const now = Date.now();
-      if (!countersMemo || now - countersMemo.at > COUNTERS_TTL_MS) {
-        countersMemo = { at: now, value: await getCounters(createD1Executor(env.DB)) };
-      }
-      const counters = countersMemo.value;
-      // Public and unauthenticated, and the user count is a full scan of the
-      // addresses table. Cache so hammering this can't run up D1 reads; the
-      // page's own client-side cache only hits this every 30 minutes at
-      // most anyway, so nothing here needs to be fresher.
-      return Response.json(counters, {
-        headers: { "Cache-Control": "public, max-age=300" },
-      });
-    }
+    async scheduled(event: ScheduledEvent, env: Env): Promise<void> {
+      const db = createD1Executor(env.DB);
 
-    if (request.method === "POST" && url.pathname === "/interactions") {
-      const signature = request.headers.get("X-Signature-Ed25519");
-      const timestamp = request.headers.get("X-Signature-Timestamp");
-      if (!signature || !timestamp) {
-        return new Response("missing signature headers", { status: 401 });
-      }
-      if (Number(request.headers.get("Content-Length") ?? 0) > MAX_SIGNED_BODY_BYTES) {
-        return new Response("payload too large", { status: 413 });
-      }
-      const rawBody = await request.text();
-
-      const isValid = await verifyKey(rawBody, signature, timestamp, env.DISCORD_PUBLIC_KEY);
-      if (!isValid) {
-        return new Response("invalid request signature", { status: 401 });
-      }
-      // verifyKey proves Discord signed this, not when. Same 5-minute window
-      // the Slack handler enforces, so a captured request can't be replayed.
-      if (Math.abs(Date.now() / 1000 - Number(timestamp)) > 300) {
-        return new Response("stale request", { status: 401 });
+      // Not gated on this Worker's own DISPOSABLE_DOMAIN: a mail.tm-backed
+      // address can exist in this same database even when this Worker is in
+      // domain mode, created by another adapter (e.g. the Telegram Worker)
+      // that's independently in mail.tm mode. pollOnce already no-ops cheaply
+      // when there's nothing mail.tm-backed to poll, so there's no benefit to
+      // skipping the call based on a setting that no longer tells you whether
+      // any row actually needs it.
+      if (event.cron !== CLEANUP_CRON) {
+        await pollOnce(db, createDispatcher(buildAdapters(env)), webviewContext(env));
+        return;
       }
 
-      let interaction: DiscordInteraction;
+      // Before the cleanup below, so an address can't be deleted in the same
+      // run that was about to warn about it. Only reaches owners who opted in
+      // via /remind, and never throws, so a reminder failure can't stop
+      // cleanup from running.
+      await sendExpiryWarnings(db, createDispatcher(buildAdapters(env)));
+
+      // Convenience only, so a failure is logged and never allowed to stop the
+      // cleanup below.
       try {
-        interaction = JSON.parse(rawBody) as DiscordInteraction;
-      } catch {
-        return new Response("malformed interaction payload", { status: 400 });
+        await backfillShortIds(db);
+      } catch (err) {
+        console.warn(`short id backfill skipped: ${err instanceof Error ? err.message : String(err)}`);
       }
 
-      if (interaction.type === 1) {
-        return Response.json({ type: 1 });
+      // Sealed webview bodies past their week. Same best-effort treatment as
+      // the backfill above: a deployment that hasn't applied migration 0009
+      // has no table here, and that must not cost it the address cleanup.
+      try {
+        await deleteExpiredWebviewMessages(db);
+      } catch (err) {
+        console.warn(`webview cleanup skipped: ${err instanceof Error ? err.message : String(err)}`);
       }
 
-      if (interaction.type === 2 || interaction.type === 3) {
-        const db = createD1Executor(env.DB);
-        const config = buildCommandConfig(env as Record<string, string | undefined>);
-        const domain = env.DISPOSABLE_DOMAIN;
-        // The only thing that actually differs between the two modes:
-        // where a new address comes from. createMailtmAddress already
-        // matches CreateAddressFn's signature, createAddress needs the
-        // domain bound in.
-        const createAddressFn = usesOwnDomain(env)
-          ? (
-              executor: ReturnType<typeof createD1Executor>,
-              owner: OwnerRef,
-              ttl: number,
-              permanent: boolean,
-              note: string | null
-            ) => createAddress(executor, owner, domain as string, ttl, permanent, note)
-          : createMailtmAddress;
-        const result = await handleInteraction(interaction, db, createAddressFn, config);
-        return Response.json(result);
-      }
+      // Same reasoning as the poll above: runMailtmCleanup handles both kinds
+      // of row in one pass (it deletes each mailbox on mail.tm's side first
+      // for mail.tm-backed rows, which plain deleteExpiredAndRevoked can't
+      // do, then runs that and deleteStaleRateLimits regardless), so it's a
+      // strict superset of the domain-only path rather than an alternative
+      // to it.
+      await runMailtmCleanup(db);
+    },
+  };
+}
 
-      return new Response("unsupported interaction type", { status: 400 });
-    }
-
-    return new Response("not found", { status: 404 });
-  },
-
-  async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
-    const db = createD1Executor(env.DB);
-    const dispatcher = createDispatcher(buildAdapters(env));
-    await handleInboundEmail(
-      { to: message.to, from: message.from, raw: message.raw },
-      db,
-      dispatcher,
-      webviewContext(env)
-    );
-  },
-
-  async scheduled(event: ScheduledEvent, env: Env): Promise<void> {
-    const db = createD1Executor(env.DB);
-
-    // Not gated on this Worker's own DISPOSABLE_DOMAIN: a mail.tm-backed
-    // address can exist in this same database even when this Worker is in
-    // domain mode, created by another adapter (e.g. the Telegram Worker)
-    // that's independently in mail.tm mode. pollOnce already no-ops cheaply
-    // when there's nothing mail.tm-backed to poll, so there's no benefit to
-    // skipping the call based on a setting that no longer tells you whether
-    // any row actually needs it.
-    if (event.cron !== CLEANUP_CRON) {
-      await pollOnce(db, createDispatcher(buildAdapters(env)), webviewContext(env));
-      return;
-    }
-
-    // Before the cleanup below, so an address can't be deleted in the same
-    // run that was about to warn about it. Only reaches owners who opted in
-    // via /remind, and never throws, so a reminder failure can't stop
-    // cleanup from running.
-    await sendExpiryWarnings(db, createDispatcher(buildAdapters(env)));
-
-    // Convenience only, so a failure is logged and never allowed to stop the
-    // cleanup below.
-    try {
-      await backfillShortIds(db);
-    } catch (err) {
-      console.warn(`short id backfill skipped: ${err instanceof Error ? err.message : String(err)}`);
-    }
-
-    // Sealed webview bodies past their week. Same best-effort treatment as
-    // the backfill above: a deployment that hasn't applied migration 0009
-    // has no table here, and that must not cost it the address cleanup.
-    try {
-      await deleteExpiredWebviewMessages(db);
-    } catch (err) {
-      console.warn(`webview cleanup skipped: ${err instanceof Error ? err.message : String(err)}`);
-    }
-
-    // Same reasoning as the poll above: runMailtmCleanup handles both kinds
-    // of row in one pass (it deletes each mailbox on mail.tm's side first
-    // for mail.tm-backed rows, which plain deleteExpiredAndRevoked can't
-    // do, then runs that and deleteStaleRateLimits regardless), so it's a
-    // strict superset of the domain-only path rather than an alternative
-    // to it.
-    await runMailtmCleanup(db);
-  },
-};
+export default createWorker();

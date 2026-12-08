@@ -14,7 +14,7 @@ import {
 import { checkAndIncrement } from "../../core/ratelimit.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
 import type { OwnerRef } from "../../core/types.ts";
-import type { CommandConfig } from "../../core/config.ts";
+import { maxAddressesFor, type CommandConfig } from "../../core/config.ts";
 import {
   BAD_EXPIRY_MESSAGE,
   type CreateAddressFn,
@@ -210,9 +210,10 @@ async function handleNew(
   }
 
   const activeCount = await countActiveAddresses(db, owner);
-  if (activeCount >= config.maxActiveAddresses) {
+  const maxAddresses = await maxAddressesFor(config, owner);
+  if (activeCount >= maxAddresses) {
     return ephemeralReply(
-      `You already have ${activeCount}/${config.maxActiveAddresses} active addresses. Torch one before creating another.`
+      `You already have ${activeCount}/${maxAddresses} active addresses. Torch one before creating another.`
     );
   }
 
@@ -244,7 +245,7 @@ async function handleNote(db: SqlExecutor, owner: OwnerRef, addressOrId: string 
 
 async function handleList(db: SqlExecutor, owner: OwnerRef, config: CommandConfig) {
   const addresses = await listActiveAddresses(db, owner);
-  const quota = `${addresses.length}/${config.maxActiveAddresses} active addresses`;
+  const quota = `${addresses.length}/${await maxAddressesFor(config, owner)} active addresses`;
   if (addresses.length === 0) {
     return ephemeralReply(`${quota}.`);
   }

@@ -1,5 +1,5 @@
 import { createAddress } from "../../core/db.ts";
-import { buildCommandConfig } from "../../core/config.ts";
+import { buildCommandConfig, type CommandConfig } from "../../core/config.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
 import { createMailtmAddress } from "../../receivers/mailtm/address.ts";
 import { answerCallbackQuery, editMessageText, sendMessage } from "./telegram-rest.ts";
@@ -48,7 +48,8 @@ async function secretsMatch(a: string, b: string): Promise<boolean> {
 export async function handleTelegramWebhookRequest(
   request: Request,
   env: TelegramWebhookEnv,
-  db: SqlExecutor
+  db: SqlExecutor,
+  overrides?: Partial<CommandConfig>
 ): Promise<Response> {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_WEBHOOK_SECRET) {
     return new Response("Telegram not configured on this Worker", { status: 500 });
@@ -66,7 +67,7 @@ export async function handleTelegramWebhookRequest(
     return new Response("malformed update", { status: 400 });
   }
 
-  const config = buildCommandConfig(env as Record<string, string | undefined>);
+  const config = buildCommandConfig(env as Record<string, string | undefined>, overrides);
   const domain = env.DISPOSABLE_DOMAIN;
   const createAddressFn = usesOwnDomain(env)
     ? (
