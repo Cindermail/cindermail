@@ -47,6 +47,24 @@ export function parseExpiry(days: number, defaultTtlSeconds: number): Expiry | n
     : { ttlSeconds: days * 86400, permanent: false };
 }
 
+// Applies an owner's expiry cap. A command that named no expiry quietly gets
+// the longest allowed; one that asked for more than that gets null, so the
+// caller can say why rather than silently shortening it.
+export function capExpiry(expiry: Expiry, maxDays: number | undefined, omitted: boolean): Expiry | null {
+  if (maxDays === undefined) {
+    return expiry;
+  }
+  const maxSeconds = maxDays * 86400;
+  if (omitted) {
+    return { ttlSeconds: expiry.permanent ? maxSeconds : Math.min(expiry.ttlSeconds, maxSeconds), permanent: false };
+  }
+  return expiry.permanent || expiry.ttlSeconds > maxSeconds ? null : expiry;
+}
+
+export function overExpiryCapMessage(maxDays: number | undefined): string {
+  return `Your plan allows addresses for up to ${maxDays} days.`;
+}
+
 export function describeExpiry(expiry: Expiry): string {
   if (expiry.permanent) {
     return "Permanent, good until you torch it.";

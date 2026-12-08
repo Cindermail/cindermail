@@ -9,12 +9,18 @@ export interface RateLimitConfig {
   maxCount: number;
 }
 
+export interface OwnerLimits {
+  maxActiveAddresses: number;
+  // Longest an address may live. Unset means no cap, permanent included.
+  maxExpiryDays?: number;
+}
+
 export interface CommandConfig {
   maxActiveAddresses: number;
-  // Per-owner version of the cap above, for a deployment that wraps this one
-  // and has its own idea of who gets how many. Unset (the normal case) means
-  // everyone gets maxActiveAddresses.
-  maxActiveAddressesFor?: (owner: OwnerRef) => Promise<number>;
+  // Per-owner limits, for a deployment that wraps this one and has its own
+  // idea of who gets what. Anything left out falls back to the deployment's
+  // setting. Unset (the normal case) means everyone is treated the same.
+  limitsFor?: (owner: OwnerRef) => Promise<Partial<OwnerLimits>>;
   addressTtlSeconds: number;
   rateLimits: Record<string, RateLimitConfig | null>;
   // Whether this deployment can build "View full email" links at all, which
@@ -61,8 +67,12 @@ export function normalizePublicUrl(value: string | undefined): string | undefine
   return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
-export function maxAddressesFor(config: CommandConfig, owner: OwnerRef): Promise<number> {
-  return config.maxActiveAddressesFor?.(owner) ?? Promise.resolve(config.maxActiveAddresses);
+export async function limitsFor(config: CommandConfig, owner: OwnerRef): Promise<OwnerLimits> {
+  const own = (await config.limitsFor?.(owner)) ?? {};
+  return {
+    maxActiveAddresses: own.maxActiveAddresses ?? config.maxActiveAddresses,
+    maxExpiryDays: own.maxExpiryDays,
+  };
 }
 
 // The "Deploy to Cloudflare" form won't accept an empty field, so "none" is

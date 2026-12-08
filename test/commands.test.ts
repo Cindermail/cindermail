@@ -380,16 +380,36 @@ test("PUBLIC_URL is normalised to a full URL", () => {
   assert.equal(normalizePublicUrl(undefined), undefined);
 });
 
-test("a per-owner address cap overrides the deployment's default", async () => {
-  const { db } = testDb();
-  const capped = buildCommandConfig({}, { maxActiveAddressesFor: async (o) => (o.id === "big" ? 20 : 0) });
-  const send = (user: string, name: string) => handleInteraction(command(user, name, []), db, createFn, capped);
-
-  assert.match(replyText(await send("big", "list")), /^0\/20 active addresses/);
-  assert.match(replyText(await send("small", "new")), /already have 0\/0/);
-});
-
 test("a setting typed as none counts as unset", () => {
   const env = dropNoneValues({ DISPOSABLE_DOMAIN: " None ", PUBLIC_URL: "none", DISCORD_TOKEN: "abc", DB: {} });
   assert.deepEqual(env, { DISCORD_TOKEN: "abc", DB: {} });
+});
+
+test("per-owner limits override the deployment's defaults", async (t) => {
+  const limited = buildCommandConfig({}, { limitsFor: async () => ({ maxActiveAddresses: 1, maxExpiryDays: 7 }) });
+  const send = (db: SqlExecutor, user: string, name: string, opts: { name: string; value: string | number }[] = []) =>
+    handleInteraction(command(user, name, opts), db, createFn, limited);
+
+  await t.test("a bare /new lasts the longest allowed instead of forever", async () => {
+    const { db } = testDb();
+    const reply = await send(db, freshUser(), "new");
+    assert.match(replyText(reply), /Expires in 7 days/);
+    assert.equal((await getAddress(db, replyAddress(reply)))?.permanent, 0);
+  });
+
+  await t.test("asking for permanent or longer is refused", async () => {
+    const { db } = testDb();
+    for (const value of [0, 30]) {
+      const reply = await send(db, freshUser(), "new", [{ name: "expiry", value }]);
+      assert.match(replyText(reply), /up to 7 days/);
+    }
+  });
+
+  await t.test("the address cap applies and /list shows it", async () => {
+    const { db } = testDb();
+    const user = freshUser();
+    assert.match(replyText(await send(db, user, "list")), /^0\/1 active addresses/);
+    await createAddress(db, owner(user), "ex.com", DAY, false, null);
+    assert.match(replyText(await send(db, user, "new")), /already have 1\/1/);
+  });
 });

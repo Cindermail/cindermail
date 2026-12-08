@@ -14,9 +14,11 @@ import {
 import { checkAndIncrement } from "../../core/ratelimit.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
 import type { OwnerRef } from "../../core/types.ts";
-import { maxAddressesFor, type CommandConfig } from "../../core/config.ts";
+import { limitsFor, type CommandConfig } from "../../core/config.ts";
 import {
   BAD_EXPIRY_MESSAGE,
+  capExpiry,
+  overExpiryCapMessage,
   type CreateAddressFn,
   describeExpiry,
   MAX_EXPIRY_DAYS,
@@ -203,9 +205,14 @@ async function handleNew(
   if (!expiry) {
     return ephemeralReply(BAD_EXPIRY_MESSAGE);
   }
+  const limits = await limitsFor(config, owner);
+  const allowed = capExpiry(expiry, limits.maxExpiryDays, expiryDays === undefined);
+  if (!allowed) {
+    return ephemeralReply(overExpiryCapMessage(limits.maxExpiryDays));
+  }
 
   const activeCount = await countActiveAddresses(db, owner);
-  const maxAddresses = await maxAddressesFor(config, owner);
+  const maxAddresses = limits.maxActiveAddresses;
   if (activeCount >= maxAddresses) {
     return ephemeralReply(
       `You already have ${activeCount}/${maxAddresses} active addresses. Torch one before creating another.`
@@ -213,11 +220,11 @@ async function handleNew(
   }
 
   const trimmedNote = note?.trim().slice(0, MAX_NOTE_LENGTH) || null;
-  const address = await createAddressFn(db, owner, expiry.ttlSeconds, expiry.permanent, trimmedNote);
+  const address = await createAddressFn(db, owner, allowed.ttlSeconds, allowed.permanent, trimmedNote);
   const label = trimmedNote ? ` (${trimmedNote})` : "";
   const shortId = (await getAddress(db, address))?.short_id;
   const id = shortId ? `#${shortId} ` : "";
-  return ephemeralReply(`Your new disposable address: ${id}\`${address}\`${label}\n${describeExpiry(expiry)}`);
+  return ephemeralReply(`Your new disposable address: ${id}\`${address}\`${label}\n${describeExpiry(allowed)}`);
 }
 
 async function handleNote(db: SqlExecutor, owner: OwnerRef, addressOrId: string | undefined, note: string) {
@@ -240,7 +247,7 @@ async function handleNote(db: SqlExecutor, owner: OwnerRef, addressOrId: string 
 
 async function handleList(db: SqlExecutor, owner: OwnerRef, config: CommandConfig) {
   const addresses = await listActiveAddresses(db, owner);
-  const quota = `${addresses.length}/${await maxAddressesFor(config, owner)} active addresses`;
+  const quota = `${addresses.length}/${(await limitsFor(config, owner)).maxActiveAddresses} active addresses`;
   if (addresses.length === 0) {
     return ephemeralReply(`${quota}.`);
   }
@@ -280,16 +287,21 @@ async function handleExtend(
   if (!expiry) {
     return ephemeralReply(BAD_EXPIRY_MESSAGE);
   }
+  const limits = await limitsFor(config, owner);
+  const allowed = capExpiry(expiry, limits.maxExpiryDays, expiryDays === undefined);
+  if (!allowed) {
+    return ephemeralReply(overExpiryCapMessage(limits.maxExpiryDays));
+  }
 
-  const updated = await extendAddress(db, owner, address, expiry.ttlSeconds, expiry.permanent);
+  const updated = await extendAddress(db, owner, address, allowed.ttlSeconds, allowed.permanent);
   if (!updated) {
     return ephemeralReply("Not found or not yours.");
   }
 
-  if (expiry.permanent) {
+  if (allowed.permanent) {
     return ephemeralReply(`\`${address}\` is now permanent, good until you torch it.`);
   }
-  const days = Math.round(expiry.ttlSeconds / 86400);
+  const days = Math.round(allowed.ttlSeconds / 86400);
   return ephemeralReply(`\`${address}\` now expires in ${days} day${days === 1 ? "" : "s"}.`);
 }
 
