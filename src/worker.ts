@@ -17,6 +17,7 @@ import {
 import { createDispatcher } from "./core/dispatch.ts";
 import { handleInboundEmail, type WebviewContext } from "./core/email.ts";
 import { sendExpiryWarnings } from "./core/expiry-warning.ts";
+import { checkHealth, type Health } from "./core/health.ts";
 import type { MailAdapter, OwnerRef } from "./core/types.ts";
 import { isWebviewId } from "./core/webview.ts";
 import { renderCounterPage } from "./counter-page.ts";
@@ -79,6 +80,11 @@ const CLEANUP_CRON = "0 3 * * *";
 // reaching D1. Memoized per isolate instead: public, display-only numbers.
 const COUNTERS_TTL_MS = 5 * 60 * 1000;
 let countersMemo: { at: number; value: Counters } | null = null;
+
+// Health checks call out to the chat platforms, so a public endpoint must not
+// run them on every hit.
+const HEALTH_TTL_MS = 60 * 1000;
+let healthMemo: { at: number; value: Health } | null = null;
 
 // Interaction and slash-command payloads are a few KB. Refuse anything far
 // larger before buffering it, since the body is read before it can be
@@ -184,6 +190,19 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
           { iv: sealed.iv, ct: sealed.ciphertext },
           { headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } }
         );
+      }
+
+      // 503 when anything is down, so an outside uptime monitor can alert on
+      // the status code alone.
+      if (request.method === "GET" && url.pathname === "/health") {
+        const now = Date.now();
+        if (!healthMemo || now - healthMemo.at > HEALTH_TTL_MS) {
+          healthMemo = { at: now, value: await checkHealth(createD1Executor(env.DB), env) };
+        }
+        return Response.json(healthMemo.value, {
+          status: healthMemo.value.status === "ok" ? 200 : 503,
+          headers: { "Cache-Control": "no-store" },
+        });
       }
 
       if (request.method === "GET" && url.pathname === "/counters") {
