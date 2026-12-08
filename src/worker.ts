@@ -216,7 +216,8 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
         // page's own client-side cache only hits this every 30 minutes at
         // most anyway, so nothing here needs to be fresher.
         return Response.json(counters, {
-          headers: { "Cache-Control": "public, max-age=300" },
+          // Counts only, so another page (a separate status site) may read them.
+          headers: { "Cache-Control": "public, max-age=300", "Access-Control-Allow-Origin": "*" },
         });
       }
 
