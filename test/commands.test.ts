@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildCommandConfig, normalizePublicUrl } from "../src/core/config.ts";
+import { buildCommandConfig, dropNoneValues, normalizePublicUrl } from "../src/core/config.ts";
 import { handleInteraction } from "../src/adapters/discord/interactions.ts";
 import { createAddress, getAddress, getWebviewPreference, storeWebviewMessage } from "../src/core/db.ts";
 import { sealWebviewPayload, WEBVIEW_RETENTION_SECONDS } from "../src/core/webview.ts";
@@ -387,4 +387,9 @@ test("a per-owner address cap overrides the deployment's default", async () => {
 
   assert.match(replyText(await send("big", "list")), /^0\/20 active addresses/);
   assert.match(replyText(await send("small", "new")), /already have 0\/0/);
+});
+
+test("a setting typed as none counts as unset", () => {
+  const env = dropNoneValues({ DISPOSABLE_DOMAIN: " None ", PUBLIC_URL: "none", DISCORD_TOKEN: "abc", DB: {} });
+  assert.deepEqual(env, { DISCORD_TOKEN: "abc", DB: {} });
 });

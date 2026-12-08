@@ -65,6 +65,19 @@ export function maxAddressesFor(config: CommandConfig, owner: OwnerRef): Promise
   return config.maxActiveAddressesFor?.(owner) ?? Promise.resolve(config.maxActiveAddresses);
 }
 
+// The "Deploy to Cloudflare" form won't accept an empty field, so "none" is
+// how someone leaves a setting unset there. Applied to env on the way into
+// the Worker, so nothing downstream has to know about it.
+export function dropNoneValues<T extends object>(env: T): T {
+  const out = { ...env } as Record<string, unknown>;
+  for (const [key, value] of Object.entries(out)) {
+    if (typeof value === "string" && value.trim().toLowerCase() === "none") {
+      delete out[key];
+    }
+  }
+  return out as T;
+}
+
 export function buildCommandConfig(
   env: Record<string, string | undefined>,
   overrides: Partial<CommandConfig> = {}

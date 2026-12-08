@@ -4,7 +4,7 @@ import { createTelegramAdapter } from "./adapters/telegram/index.ts";
 import { handleTelegramWebhookRequest } from "./adapters/telegram/webhook.ts";
 import { createSlackAdapter } from "./adapters/slack/index.ts";
 import { handleSlackCommandRequest, handleSlackInteractionRequest } from "./adapters/slack/webhook.ts";
-import { buildCommandConfig, normalizePublicUrl, type CommandConfig } from "./core/config.ts";
+import { buildCommandConfig, dropNoneValues, normalizePublicUrl, type CommandConfig } from "./core/config.ts";
 import { handleInteraction, type DiscordInteraction } from "./adapters/discord/interactions.ts";
 import {
   backfillShortIds,
@@ -115,7 +115,8 @@ function buildAdapters(env: Env): MailAdapter[] {
 // needs env, such as the database.
 export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
   return {
-    async fetch(request: Request, env: Env): Promise<Response> {
+    async fetch(request: Request, rawEnv: Env): Promise<Response> {
+      const env = dropNoneValues(rawEnv);
       const url = new URL(request.url);
 
       if (request.method === "GET" && url.pathname === "/") {
@@ -259,7 +260,8 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
       return new Response("not found", { status: 404 });
     },
 
-    async email(message: ForwardableEmailMessage, env: Env): Promise<void> {
+    async email(message: ForwardableEmailMessage, rawEnv: Env): Promise<void> {
+      const env = dropNoneValues(rawEnv);
       const db = createD1Executor(env.DB);
       const dispatcher = createDispatcher(buildAdapters(env));
       await handleInboundEmail(
@@ -270,7 +272,8 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
       );
     },
 
-    async scheduled(event: ScheduledEvent, env: Env): Promise<void> {
+    async scheduled(event: ScheduledEvent, rawEnv: Env): Promise<void> {
+      const env = dropNoneValues(rawEnv);
       const db = createD1Executor(env.DB);
 
       // Not gated on this Worker's own DISPOSABLE_DOMAIN: a mail.tm-backed

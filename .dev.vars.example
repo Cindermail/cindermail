@@ -1,3 +1,6 @@
+# The button won't accept an empty field: type none for anything you don't
+# want to set.
+#
 # What the "Deploy to Cloudflare" button prompts for. Not read at runtime:
 # real values are stored encrypted by Cloudflare, set either by the button's
 # own flow or with `wrangler secret put <NAME>`.
@@ -8,7 +11,7 @@
 # not declared in wrangler.jsonc gets overwritten the next time the Worker is
 # uploaded.
 
-# The domain addresses are generated on. Leave it blank to run on mail.tm's
+# The domain addresses are generated on. Type none to run on mail.tm's
 # domain instead, which needs no domain, no DNS, and no Email Routing.
 DISPOSABLE_DOMAIN=
 
@@ -33,7 +36,7 @@ SLACK_BOT_TOKEN=
 SLACK_SIGNING_SECRET=
 
 # Optional. The public origin of this Worker ("https://mail.example.com"),
-# used to build the "View full email" links /webview turns on. Leave blank
+# used to build the "View full email" links /webview turns on. Type none
 # and that feature can't be switched on at all, which also means nothing is
 # ever stored. See docs/configuration.md.
 PUBLIC_URL=
