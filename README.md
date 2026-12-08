@@ -2,7 +2,7 @@
 
 ![Cindermail](docs/images/banner.png)
 
-[Website](https://cindermail.xyz) | [Docs](https://cindermail.xyz/docs) | [Roadmap](https://cindermail.xyz/roadmap)
+[Website](https://cindermail.xyz) | [Docs](https://cindermail.xyz/docs) | [Status](https://status.cindermail.xyz) | [Roadmap](https://cindermail.xyz/roadmap)
 
 [![Release](https://img.shields.io/github/v/release/Cindermail/cindermail)](https://github.com/Cindermail/cindermail/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
