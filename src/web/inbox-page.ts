@@ -139,6 +139,7 @@ export function renderInboxPage(nonce: string): string {
   .profile p { margin: 0; color: var(--muted); font-size: 12.5px; }
   .pfp { flex: none; width: 56px; height: 56px; border-radius: 50%; object-fit: cover; display: grid; place-items: center; background: var(--sel); font-size: 22px; font-weight: 600; text-transform: uppercase; }
   .pfp.small { width: 26px; height: 26px; font-size: 12px; }
+  .asme { display: flex; align-items: center; justify-content: center; gap: 8px; margin-bottom: 14px; font-size: 12.5px; color: var(--muted); }
   .settings h2 { margin: 28px 0 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .group { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
   .set { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 13px 16px; }
@@ -343,7 +344,7 @@ export function renderInboxPage(nonce: string): string {
     else if (S.screen === "loading") body = card("Cindermail Inbox", "Loading…");
     else if (S.screen === "error") body = card("Couldn’t load your inbox", "Check your connection and try again.", '<button class="primary" data-retry>Try again</button>');
     else if (S.screen === "signin") body = card("Cindermail Inbox", location.search.indexOf("error=signin") !== -1 ? "Sign-in didn’t complete. Try again." : "Read the mail sent to your disposable addresses.", '<a class="primary" href="/inbox/login">Continue with Discord</a><p class="dim" style="margin:14px 0 0;font-size:12px">We only see your Discord ID and username.</p>');
-    else if (S.screen === "notier") body = topbar() + card("Not on your plan", "The web inbox is part of the Pro and SaveMoney plans. Your mail still arrives in Discord as usual.", btn("Sign out", "data-logout"));
+    else if (S.screen === "notier") body = topbar() + card("Not on your plan", "The web inbox is part of the Pro and SaveMoney plans. Your mail still arrives in Discord as usual.", '<div class="asme">' + pfp("small") + "<span>Signed in as <b>" + esc(S.data.name) + "</b></span></div>" + btn("Sign out", "data-logout"));
     else if (S.screen === "off") body = topbar() + card("Your inbox is off", "Turn it on to keep new mail here, for 7 days by default and up to 30. Mail that arrived before now isn’t stored. Chat delivery doesn’t change.", '<button class="primary" data-turnon>Turn on inbox</button>' + said);
     else if (S.screen === "empty") body = topbar() + card("No addresses yet", "Create one here or with /new in Discord. What it receives shows up here and in your DMs.", '<button class="primary" data-dialog="new">+ New address</button>' + said) + dialog();
     else {
