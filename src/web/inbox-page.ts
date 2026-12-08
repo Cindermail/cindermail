@@ -38,7 +38,7 @@ export function renderInboxPage(nonce: string): string {
   .app { position: relative; height: 100vh; min-height: 520px; display: flex; flex-direction: column; }
   .top { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
-  .brand img { width: 22px; height: 22px; border-radius: 4px; }
+  .brand img { width: 26px; height: 26px; }
   .search { flex: 1; max-width: 420px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; outline: none; }
   .search:focus { border-color: var(--accent); }
   .right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
@@ -86,7 +86,7 @@ export function renderInboxPage(nonce: string): string {
   .empty { padding: 48px 20px; text-align: center; color: var(--muted); }
   .center { flex: 1; display: grid; place-items: center; padding: 20px; }
   .box { width: min(360px, 100%); text-align: center; border: 1px solid var(--line); border-radius: 4px; padding: 28px 24px; }
-  .box img { width: 40px; height: 40px; border-radius: 6px; }
+  .box img { width: 44px; height: 44px; }
   .box h1 { margin: 12px 0 6px; font-size: 18px; }
   .box p { color: var(--muted); margin: 0 0 18px; }
   .primary { display: block; width: 100%; text-align: center; padding: 9px; border-radius: 4px; background: #5865f2; color: #fff; font-weight: 600; }

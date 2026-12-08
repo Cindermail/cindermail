@@ -36,7 +36,7 @@ export function renderCounterPage(version: string): string {
 
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 36px; }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; letter-spacing: -0.01em; }
-  .logo { width: 34px; height: 34px; border-radius: 9px; display: block; box-shadow: 0 0 18px -4px rgba(255,120,40,0.7); }
+  .logo { width: 38px; height: 38px; display: block; }
   .version { font-size: 0.75rem; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
 
   .banner {
