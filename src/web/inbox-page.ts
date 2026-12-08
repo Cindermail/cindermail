@@ -293,7 +293,7 @@ export function renderInboxPage(nonce: string): string {
       "<h1>" + esc(m.subject) + "</h1><dl><dt>From</dt><dd>" + esc(m.from) + '</dd><dt>To</dt><dd><span class="mono">' + esc(m.address) + '</span> <span class="dim">· ' + esc(label(a)) + " · #" + esc(a.id) + "</span></dd>" +
       "<dt>Date</dt><dd>" + esc(new Date(m.receivedAt * 1000).toLocaleString()) + ' <span class="dim">· deleted in ' + plural(days(m.expiresAt), "day") + "</span></dd></dl>" +
       (remote && !S.raw && !S.images ? '<div class="notice"><span>Remote images are blocked, so the sender can’t tell you opened this.</span>' + btn("Load images", "data-images") + "</div>" : "") +
-      (m.html && !S.raw ? '<iframe class="frame" title="Email body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>' : '<pre class="raw">' + esc(m.text || "(no readable content)") + "</pre>") +
+      (m.html && !S.raw ? '<iframe class="frame" data-for="' + esc(m.id) + (S.images ? " images" : "") + '" title="Email body" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>' : '<pre class="raw">' + esc(m.text || "(no readable content)") + "</pre>") +
       (files ? '<div class="files">' + files + "</div>" : "") + "</div>";
   }
 
@@ -302,7 +302,8 @@ export function renderInboxPage(nonce: string): string {
   // frame are removed.
   function fillFrame() {
     var frame = app.querySelector("iframe.frame");
-    if (!frame || !S.open) return;
+    if (!frame || !S.open || frame.__filled) return;
+    frame.__filled = true;
     var policy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:" + (S.images ? " https:" : "");
     frame.addEventListener("load", function () {
       try {
@@ -337,7 +338,6 @@ export function renderInboxPage(nonce: string): string {
   }
 
   function render() {
-    var typing = document.activeElement && document.activeElement.classList.contains("search");
     var said = '<span class="said ' + (S.bad ? "bad" : "") + '" role="status">' + esc(S.said) + "</span>";
     var body;
     if (S.view === "settings" && S.data && S.data.settings) body = topbar() + settings() + dialog();
@@ -353,9 +353,46 @@ export function renderInboxPage(nonce: string): string {
       body = topbar() + '<div class="panes" data-pane="' + S.pane + '">' + boxes() + list(items) + reader() + "</div>" +
         '<div class="cmdwrap"><div class="suggest"></div><form class="cmd"><input name="line" placeholder="Type / for commands" autocomplete="off" spellcheck="false">' + said + "</form></div>" + dialog();
     }
-    app.innerHTML = '<div class="app">' + body + "</div>";
+    var fresh = document.createElement("div");
+    fresh.innerHTML = body;
+    if (!app.firstElementChild) app.innerHTML = '<div class="app"></div>';
+    patch(app.firstElementChild, fresh);
+    var search = app.querySelector(".search");
+    if (search && search.value !== S.q) search.value = S.q;
     fillFrame();
-    if (typing) { var s = app.querySelector(".search"); if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); } }
+  }
+
+  // Only the parts that changed are replaced. Rebuilding everything reloaded
+  // the open email's frame on every keystroke, which flashed. What a part was
+  // built from is compared, not the live element, which the page itself alters.
+  function source(node) {
+    var html = node.outerHTML;
+    return node.classList.contains("top") ? html.replace(/ value="[^"]*"/, "") : html;
+  }
+  function remember(node) {
+    node.__src = source(node);
+    if (node.classList.contains("panes")) Array.prototype.forEach.call(node.children, remember);
+    return node;
+  }
+  function patch(parent, fresh) {
+    var old = Array.prototype.slice.call(parent.children), next = Array.prototype.slice.call(fresh.children);
+    var sameShape = old.length === next.length && old.every(function (o, i) { return o.tagName === next[i].tagName && o.classList[0] === next[i].classList[0]; });
+    if (!sameShape) {
+      parent.textContent = "";
+      next.forEach(function (node) { parent.appendChild(remember(node)); });
+      return;
+    }
+    next.forEach(function (node, i) {
+      var current = old[i];
+      if (node.classList.contains("panes")) {
+        current.setAttribute("data-pane", node.getAttribute("data-pane"));
+        patch(current, node);
+      } else if (current.__src !== source(node)) {
+        var scrolled = current.scrollTop;
+        parent.replaceChild(remember(node), current);
+        node.scrollTop = scrolled;
+      }
+    });
   }
 
   function openMessage(id) {
