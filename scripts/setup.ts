@@ -198,18 +198,16 @@ async function setupCloudflare(mode: "domain" | "mailtm"): Promise<void> {
     }
   }
 
-  const originalId = readFileSync("wrangler.jsonc", "utf8").match(/"database_id":\s*"([^"]*)"/)?.[1];
-  const keptUpstreamId = originalId && content.includes(`"database_id": "${originalId}"`);
+  const keptPlaceholderId = content.includes(`"database_id": "00000000-0000-0000-0000-000000000000"`);
 
   // Declining this used to return early and silently drop the answers
   // collected above, which land in secrets rather than in this file and have
   // nothing to do with whether it gets rewritten.
   const wroteConfig = await writeGuarded("wrangler.jsonc", content);
 
-  if (wroteConfig && keptUpstreamId) {
-    console.log("\n! wrangler.jsonc still has the database_id it shipped with, which");
-    console.log("  points at someone else's D1 database. Replace it with your own");
-    console.log("  before deploying: `npx wrangler d1 create cinderbox` prints one.");
+  if (wroteConfig && keptPlaceholderId) {
+    console.log("\n! wrangler.jsonc still has the placeholder database_id. Replace it with");
+    console.log("  your own before deploying: `npx wrangler d1 create cinderbox` prints one.");
   }
 
   await putSecrets(secrets);

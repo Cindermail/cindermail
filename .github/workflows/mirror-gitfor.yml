@@ -14,6 +14,9 @@ permissions:
 
 jobs:
   mirror:
+    # The destination and token are specific to this repo, so forks skip it
+    # instead of failing on every push.
+    if: github.repository == 'Cindermail/cindermail'
     runs-on: ubuntu-latest
     # GITFOR_TOKEN lives in this environment, not in repository secrets, so
     # the deployment rules on it (restrict to main and v* tags) decide who

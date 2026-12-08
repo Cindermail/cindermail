@@ -79,13 +79,8 @@ function getOption(interaction: DiscordInteraction, name: string): string | unde
 // letter and copy/paste picks up stray whitespace, and without this both come
 // back as "Not found or not yours", which reads like an ownership problem
 // rather than a typo.
-// Checks both keys: register-commands.ts registers this option as
-// address_or_id, but until that script has actually been re-run against a
-// given Discord application, Discord is still sending the old address key
-// from before the rename. Once every deployment has re-registered, the
-// fallback can go.
 function getAddressOption(interaction: DiscordInteraction): string | undefined {
-  const value = getOption(interaction, "address_or_id") ?? getOption(interaction, "address");
+  const value = getOption(interaction, "address_or_id");
   return value?.trim().toLowerCase();
 }
 

@@ -19,7 +19,9 @@
     {
       "binding": "DB",
       "database_name": "cinderbox",
-      "database_id": "80611409-6ad6-4226-a988-238e3d2e01fa"
+      // Placeholder. Put your own here (`wrangler d1 create cinderbox` prints
+      // one, and `npm run setup` or the deploy button fill it in for you).
+      "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "observability": {
