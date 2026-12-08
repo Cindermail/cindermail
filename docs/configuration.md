@@ -67,3 +67,19 @@ off` deletes everything stored for that owner immediately.
 Needs migration `0009_add_webview.sql` on a database created before this
 existed. Without it the feature stays off and mail is delivered as normal,
 same as any other missing migration.
+
+## The web inbox
+
+A page at `/inbox` where someone signs in with Discord, reads mail sent to their addresses and manages those addresses. It is off unless the deployment has all three of:
+
+| Setting | What it is |
+|---|---|
+| `INBOX` | An R2 bucket binding, for stored mail. `wrangler r2 bucket create cindermail-inbox`, then add `"r2_buckets": [{ "binding": "INBOX", "bucket_name": "cindermail-inbox" }]` to `wrangler.jsonc`. |
+| `INBOX_KEY` | A secret that encrypts stored mail, for example from `openssl rand -hex 32`. Changing it makes stored mail unreadable. |
+| `DISCORD_CLIENT_SECRET` | From the Discord application's OAuth2 page. Add `https://YOUR-WORKER-URL/inbox/callback` as a redirect there. |
+
+Existing databases also need `wrangler d1 execute cinderbox --remote --file=migrations/0010_add_inbox.sql`.
+
+Each person then turns it on for themselves. Mail is kept for 1, 3, 7, 14 or 30 days (7 by default), up to 200 MB per person, with attachments. Unlike the webview, **the deployment can read what the inbox stores**: it is encrypted at rest with a key the deployment holds. Torching an address, letting it expire, deleting an email or turning the inbox off hides the mail at once and erases it shortly after.
+
+Sign-in is Discord only, so Telegram and Slack users don't have an inbox yet.

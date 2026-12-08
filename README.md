@@ -72,6 +72,8 @@ A daily cron deletes expired and torched addresses, clears stale rate-limit rows
 
 `/webview on` adds a "View full email" link to each delivered message, for when a body was truncated or the mail was all images. That is the only thing that ever stores a body, and it stores it encrypted with a key held only in the link's fragment, so the Worker can't read it back. Copies are deleted after 7 days, `/webview off` deletes them immediately, and the page blocks scripts and remote images so opening one tells the sender nothing. It needs a `PUBLIC_URL`; without one the command can't be switched on.
 
+An optional web inbox keeps mail where you can read and manage it in a browser, signed in with Discord. It needs an R2 bucket and two secrets, and stored mail is readable by whoever runs the deployment. See [docs/configuration.md](docs/configuration.md#the-web-inbox).
+
 The Worker root serves a status page with running totals, also available as JSON at `/counters`. Counts only, no addresses or owners.
 
 ## Limits

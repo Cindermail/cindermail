@@ -1,6 +1,6 @@
 import { listActiveAddressesWithReceiverData } from "../../core/db.ts";
 import type { Dispatcher } from "../../core/dispatch.ts";
-import { handleInboundEmail, type WebviewContext } from "../../core/email.ts";
+import { handleInboundEmail, type InboxContext, type WebviewContext } from "../../core/email.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
 import { deleteMessage, fetchSource, getToken, listMessages } from "./client.ts";
 import type { MailtmReceiverData } from "./address.ts";
@@ -39,7 +39,8 @@ function shuffle<T>(items: T[]): T[] {
 export async function pollOnce(
   db: SqlExecutor,
   dispatcher: Dispatcher,
-  webview?: WebviewContext
+  webview?: WebviewContext,
+  inbox?: InboxContext
 ): Promise<void> {
   // Shuffled: one run that dies partway (CPU/memory limit) would otherwise
   // always die at the same mailbox and never reach the ones after it.
@@ -73,7 +74,7 @@ export async function pollOnce(
           continue;
         }
         try {
-          await handleInboundEmail({ to: row.address, from: "unknown", raw }, db, dispatcher, webview);
+          await handleInboundEmail({ to: row.address, from: "unknown", raw }, db, dispatcher, webview, inbox);
         } catch (err) {
           console.error(`mail.tm message dropped: ${err instanceof Error ? err.message : String(err)}`);
         }

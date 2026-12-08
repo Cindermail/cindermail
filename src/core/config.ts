@@ -13,6 +13,8 @@ export interface OwnerLimits {
   maxActiveAddresses: number;
   // Longest an address may live. Unset means no cap, permanent included.
   maxExpiryDays?: number;
+  // Whether this owner may use the web inbox, where the deployment has one.
+  inbox: boolean;
 }
 
 export interface CommandConfig {
@@ -72,6 +74,7 @@ export async function limitsFor(config: CommandConfig, owner: OwnerRef): Promise
   return {
     maxActiveAddresses: own.maxActiveAddresses ?? config.maxActiveAddresses,
     maxExpiryDays: own.maxExpiryDays,
+    inbox: own.inbox ?? true,
   };
 }
 

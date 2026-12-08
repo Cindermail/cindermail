@@ -4,7 +4,13 @@ import { createTelegramAdapter } from "./adapters/telegram/index.ts";
 import { handleTelegramWebhookRequest } from "./adapters/telegram/webhook.ts";
 import { createSlackAdapter } from "./adapters/slack/index.ts";
 import { handleSlackCommandRequest, handleSlackInteractionRequest } from "./adapters/slack/webhook.ts";
-import { buildCommandConfig, dropNoneValues, normalizePublicUrl, type CommandConfig } from "./core/config.ts";
+import {
+  buildCommandConfig,
+  dropNoneValues,
+  limitsFor,
+  normalizePublicUrl,
+  type CommandConfig,
+} from "./core/config.ts";
 import { handleInteraction, type DiscordInteraction } from "./adapters/discord/interactions.ts";
 import {
   backfillShortIds,
@@ -15,10 +21,14 @@ import {
   type Counters,
 } from "./core/db.ts";
 import { createDispatcher } from "./core/dispatch.ts";
-import { handleInboundEmail, type WebviewContext } from "./core/email.ts";
+import { handleInboundEmail, type InboxContext, type WebviewContext } from "./core/email.ts";
+import { inboxKey, purgeInbox } from "./core/inbox.ts";
+import { createR2BlobStore } from "./storage/r2.ts";
+import { deleteExpiredSessions, handleInboxRequest } from "./web/inbox-api.ts";
 import { sendExpiryWarnings } from "./core/expiry-warning.ts";
 import { checkHealth, type Health } from "./core/health.ts";
-import type { MailAdapter, OwnerRef } from "./core/types.ts";
+import type { CreateAddressFn } from "./core/commands.ts";
+import type { MailAdapter } from "./core/types.ts";
 import { isWebviewId } from "./core/webview.ts";
 import { renderCounterPage } from "./counter-page.ts";
 import { renderWebviewPage } from "./webview-page.ts";
@@ -66,6 +76,12 @@ export interface Env {
   // whole deployment regardless of anyone's /webview setting: a link needs
   // a hostname, and the email() handler has no request to infer one from.
   PUBLIC_URL?: string;
+  // The web inbox needs both: a bucket for stored mail and a secret to
+  // encrypt it with. Missing either, nothing is ever stored.
+  INBOX?: R2Bucket;
+  INBOX_KEY?: string;
+  // Sign-in for the web inbox page, from the Discord application's OAuth2 tab.
+  DISCORD_CLIENT_SECRET?: string;
   // Optional overrides for core/config.ts defaults, see
   // docs/configuration.md for the full list of accepted vars.
   [key: string]: unknown;
@@ -100,6 +116,28 @@ function webviewContext(env: Env): WebviewContext | undefined {
   return baseUrl ? { baseUrl } : undefined;
 }
 
+async function inboxContext(env: Env, config: CommandConfig): Promise<InboxContext | undefined> {
+  if (!env.INBOX || !env.INBOX_KEY) {
+    return undefined;
+  }
+  return {
+    db: createD1Executor(env.DB),
+    blobs: createR2BlobStore(env.INBOX),
+    key: await inboxKey(env.INBOX_KEY),
+    allowed: async (owner) => (await limitsFor(config, owner)).inbox,
+  };
+}
+
+// Where a new address comes from is the only thing that differs between the
+// two modes. createMailtmAddress already has the right shape; createAddress
+// needs the domain bound in.
+function createAddressFor(env: Env): CreateAddressFn {
+  const domain = env.DISPOSABLE_DOMAIN;
+  return usesOwnDomain(env)
+    ? (executor, owner, ttl, permanent, note) => createAddress(executor, owner, domain as string, ttl, permanent, note)
+    : createMailtmAddress;
+}
+
 function buildAdapters(env: Env): MailAdapter[] {
   const enabled = env.ADAPTERS.split(",").map((s) => s.trim());
   const adapters: MailAdapter[] = [];
@@ -121,7 +159,17 @@ function buildAdapters(env: Env): MailAdapter[] {
 // needs env, such as the database.
 export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
   return {
-    async fetch(request: Request, rawEnv: Env): Promise<Response> {
+    async fetch(request: Request, rawEnv: Env, ctx?: ExecutionContext): Promise<Response> {
+      // Any command may have torched something, so the stored mail behind it
+      // is erased right after the reply rather than at the nightly run.
+      if (request.method === "POST" && rawEnv.INBOX && ctx) {
+        const bucket = rawEnv.INBOX;
+        ctx.waitUntil(
+          new Promise((resolve) => setTimeout(resolve, 3000))
+            .then(() => purgeInbox({ db: createD1Executor(rawEnv.DB), blobs: createR2BlobStore(bucket) }))
+            .catch((err) => console.warn(`inbox purge skipped: ${err instanceof Error ? err.message : String(err)}`))
+        );
+      }
       const env = dropNoneValues(rawEnv);
       const url = new URL(request.url);
 
@@ -205,6 +253,24 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
         });
       }
 
+      if (url.pathname === "/inbox" || url.pathname.startsWith("/inbox/")) {
+        const config = buildCommandConfig(env as Record<string, string | undefined>, extend?.(env));
+        const inbox = await inboxContext(env, config);
+        if (!inbox || !env.DISCORD_CLIENT_SECRET) {
+          return new Response("The web inbox isn't set up on this deployment.", { status: 404 });
+        }
+        return handleInboxRequest(
+          request,
+          {
+            inbox,
+            config,
+            createAddress: createAddressFor(env),
+            oauth: { clientId: env.DISCORD_APPLICATION_ID, clientSecret: env.DISCORD_CLIENT_SECRET },
+          },
+          ctx
+        );
+      }
+
       if (request.method === "GET" && url.pathname === "/counters") {
         const now = Date.now();
         if (!countersMemo || now - countersMemo.at > COUNTERS_TTL_MS) {
@@ -256,21 +322,7 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
         if (interaction.type === 2 || interaction.type === 3) {
           const db = createD1Executor(env.DB);
           const config = buildCommandConfig(env as Record<string, string | undefined>, extend?.(env));
-          const domain = env.DISPOSABLE_DOMAIN;
-          // The only thing that actually differs between the two modes:
-          // where a new address comes from. createMailtmAddress already
-          // matches CreateAddressFn's signature, createAddress needs the
-          // domain bound in.
-          const createAddressFn = usesOwnDomain(env)
-            ? (
-                executor: ReturnType<typeof createD1Executor>,
-                owner: OwnerRef,
-                ttl: number,
-                permanent: boolean,
-                note: string | null
-              ) => createAddress(executor, owner, domain as string, ttl, permanent, note)
-            : createMailtmAddress;
-          const result = await handleInteraction(interaction, db, createAddressFn, config);
+          const result = await handleInteraction(interaction, db, createAddressFor(env), config);
           return Response.json(result);
         }
 
@@ -288,7 +340,8 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
         { to: message.to, from: message.from, raw: message.raw },
         db,
         dispatcher,
-        webviewContext(env)
+        webviewContext(env),
+        await inboxContext(env, buildCommandConfig(env as Record<string, string | undefined>, extend?.(env)))
       );
     },
 
@@ -304,7 +357,8 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
       // skipping the call based on a setting that no longer tells you whether
       // any row actually needs it.
       if (event.cron !== CLEANUP_CRON) {
-        await pollOnce(db, createDispatcher(buildAdapters(env)), webviewContext(env));
+        const config = buildCommandConfig(env as Record<string, string | undefined>, extend?.(env));
+        await pollOnce(db, createDispatcher(buildAdapters(env)), webviewContext(env), await inboxContext(env, config));
         return;
       }
 
@@ -320,6 +374,22 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
         await backfillShortIds(db);
       } catch (err) {
         console.warn(`short id backfill skipped: ${err instanceof Error ? err.message : String(err)}`);
+      }
+
+      // Stored inbox mail that nothing can see anymore: torched, expired,
+      // deleted or past its time.
+      if (env.INBOX) {
+        try {
+          await purgeInbox({ db, blobs: createR2BlobStore(env.INBOX) });
+        } catch (err) {
+          console.warn(`inbox purge skipped: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }
+
+      try {
+        await deleteExpiredSessions(db);
+      } catch (err) {
+        console.warn(`session cleanup skipped: ${err instanceof Error ? err.message : String(err)}`);
       }
 
       // Sealed webview bodies past their week. Same best-effort treatment as

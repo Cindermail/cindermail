@@ -51,6 +51,9 @@ CREATE TABLE owner_preferences (
   -- default: turning it on is what makes webview_messages below store
   -- anything at all.
   webview INTEGER NOT NULL DEFAULT 0,
+  -- Whether delivered mail is also kept for the web inbox, and for how long.
+  inbox INTEGER NOT NULL DEFAULT 0,
+  inbox_days INTEGER NOT NULL DEFAULT 7,
   PRIMARY KEY (owner_type, owner_id)
 );
 
@@ -87,3 +90,33 @@ CREATE TABLE webview_messages (
 );
 CREATE INDEX idx_webview_messages_expires ON webview_messages(expires_at);
 CREATE INDEX idx_webview_messages_owner ON webview_messages(owner_type, owner_id);
+
+-- Mail kept for the web inbox. Bodies and attachments are encrypted objects
+-- in R2; `summary` is the encrypted sender, subject and snippet for the list.
+-- A row only shows while its address is live, so torching hides it at once,
+-- and the purge then deletes the objects and the row.
+CREATE TABLE inbox_messages (
+  id TEXT PRIMARY KEY,
+  owner_type TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  address TEXT NOT NULL,
+  received_at INTEGER NOT NULL,
+  size INTEGER NOT NULL,
+  unread INTEGER NOT NULL DEFAULT 1,
+  files INTEGER NOT NULL DEFAULT 0,
+  summary TEXT NOT NULL,
+  deleted INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX idx_inbox_messages_owner ON inbox_messages(owner_type, owner_id, received_at);
+
+-- Web inbox sign-ins. Only a hash of each session token is stored, so reading
+-- this table doesn't let anyone use one.
+CREATE TABLE web_sessions (
+  token_hash TEXT PRIMARY KEY,
+  owner_type TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  -- Discord profile picture URL, shown on the settings page.
+  avatar TEXT,
+  expires_at INTEGER NOT NULL
+);

@@ -1,6 +1,7 @@
 import PostalMime, { type RawEmail } from "postal-mime";
 import { getAddress, getWebviewPreference, incrementReceivedCounter, storeWebviewMessage } from "./db.ts";
 import type { Dispatcher } from "./dispatch.ts";
+import { getInboxSettings, storeInboxMessage, type Inbox } from "./inbox.ts";
 import type { SqlExecutor } from "./storage.ts";
 import type { OwnerRef, ParsedMail } from "./types.ts";
 import {
@@ -81,11 +82,30 @@ async function prepareWebviewLink(
   }
 }
 
+// The web inbox as the email path needs it. `allowed` is the tier gate: a
+// deployment can have an inbox without every owner getting one.
+export interface InboxContext extends Inbox {
+  allowed(owner: OwnerRef): Promise<boolean>;
+}
+
+// Best effort, like the webview: a storage problem costs the inbox copy and
+// never the delivery.
+async function keepForInbox(inbox: InboxContext, owner: OwnerRef, mail: ParsedMail): Promise<void> {
+  try {
+    if ((await getInboxSettings(inbox.db, owner)).enabled && (await inbox.allowed(owner))) {
+      await storeInboxMessage(inbox, owner, mail);
+    }
+  } catch (err) {
+    console.warn(`inbox copy skipped: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 export async function handleInboundEmail(
   message: InboundMessage,
   db: SqlExecutor,
   dispatcher: Dispatcher,
-  webview?: WebviewContext
+  webview?: WebviewContext,
+  inbox?: InboxContext
 ): Promise<void> {
   const recipient = message.to.toLowerCase();
   const row = await getAddress(db, recipient);
@@ -119,6 +139,10 @@ export async function handleInboundEmail(
 
   if (webview) {
     mail.webviewUrl = await prepareWebviewLink(db, owner, mail, webview);
+  }
+
+  if (inbox) {
+    await keepForInbox(inbox, owner, mail);
   }
 
   const result = await dispatcher.deliverMail(owner, mail);
