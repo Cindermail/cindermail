@@ -37,7 +37,7 @@ It can't load the database schema, and each platform has one manual step of its 
 
 ```bash
 git clone https://github.com/Cindermail/cindermail.git
-cd Cindermail
+cd cindermail
 npm install && npm run setup
 ```
 
@@ -70,7 +70,7 @@ Same seven commands across Discord, Telegram, and Slack; exact syntax differs sl
 
 A daily cron deletes expired and torched addresses, clears stale rate-limit rows, and sends expiry reminders.
 
-`/webview on` adds a "View full email" link to each delivered message, for when a body was truncated or the mail was all images. That is the only thing that ever stores a body, and it stores it encrypted with a key held only in the link's fragment, so the Worker can't read it back. Copies are deleted after 7 days, `/webview off` deletes them immediately, and the page blocks scripts and remote images so opening one tells the sender nothing. It needs a `PUBLIC_URL`; without one the command can't be switched on.
+`/webview on` adds a "View full email" link to each delivered message, for when a body was truncated or the mail was all images. It stores a copy of the body, encrypted with a key held only in the link's fragment, so the Worker can't read it back. Copies are deleted after 7 days, `/webview off` deletes them immediately, and the page blocks scripts and remote images so opening one tells the sender nothing. It needs a `PUBLIC_URL`; without one the command can't be switched on.
 
 An optional web inbox keeps mail where you can read and manage it in a browser, signed in with Discord. It needs an R2 bucket and two secrets, and stored mail is readable by whoever runs the deployment. See [docs/configuration.md](docs/configuration.md#the-web-inbox).
 
@@ -78,13 +78,10 @@ The Worker root serves a status page with running totals, also available as JSON
 
 ## Limits
 
+- Each person can hold 5 active addresses at once by default (`MAX_ACTIVE_ADDRESSES`).
 - Message bodies cap at 1500 characters inline on Discord, 3500 on Telegram and Slack; longer is attached as `message.txt`.
 - Inbound HTML caps at 256KB before parsing. Parsing cost scales quadratically, and anyone who learns an address can send to it.
 - Attachments forward up to 25MB combined per email on Discord, or 50MB per file on Telegram and Slack. Anything over budget is dropped with a note, not the whole batch.
-  
-## AI disclosure
-
-This project was built with AI assistance, directed by me.
 
 ## License
 
