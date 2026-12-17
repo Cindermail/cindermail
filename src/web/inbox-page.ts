@@ -37,7 +37,7 @@ export function renderInboxPage(nonce: string): string {
 
   .app { position: relative; height: 100vh; min-height: 520px; display: flex; flex-direction: column; }
   .top { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; white-space: nowrap; color: inherit; text-decoration: none; }
   .brand img { width: 26px; height: 26px; }
   .search { flex: 1; max-width: 420px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 5px 10px; outline: none; }
   .search:focus { border-color: var(--accent); }
@@ -222,7 +222,7 @@ export function renderInboxPage(nonce: string): string {
   function topbar() {
     var search = S.screen === "inbox" && S.view === "mail" ? '<input class="search" placeholder="Search notes, addresses or mail  ( / )" value="' + esc(S.q) + '">' : "";
     var right = S.data && S.data.settings ? btn(S.view === "settings" ? "← Back to mail" : "Settings", "data-view") + (S.view === "mail" ? pfp("small") : "") : "";
-    return '<div class="top"><div class="brand"><img src="' + LOGO + '" alt=""><span>Cindermail Inbox</span></div>' + search + '<div class="right">' + right + "</div></div>";
+    return '<div class="top"><a class="brand" href="https://cindermail.xyz" target="_blank" rel="noopener"><img src="' + LOGO + '" alt=""><span>Cindermail Inbox</span></a>' + search + '<div class="right">' + right + "</div></div>";
   }
 
   function setting(title, text, control, extra) {
