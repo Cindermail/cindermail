@@ -3,7 +3,7 @@
 One Worker, one D1 database, two modes:
 
 - **Your own domain.** Mail arrives through Email Routing. Needs the domain added to your Cloudflare account as a zone.
-- **mail.tm mode.** No domain, no DNS, nothing to buy. Addresses are provisioned on mail.tm's domain and polled instead. Read [the caveats](#mailtm-mode) first.
+- **No domain.** Nothing to buy or set up. Addresses come from the free Cindermail [public API](public-api.md), and your Worker checks them for new mail. Read [what's different](#no-domain-mode) first.
 
 `DISPOSABLE_DOMAIN` is the only difference. Set it for the first, leave it unset for the second. Switching later is one command.
 
@@ -68,13 +68,13 @@ Each prompts for the value, then uploads it, one at a time.
 
 Or from the dashboard, no terminal needed: **Workers & Pages → your Worker → Settings → Variables and Secrets → Add**. Set the **Type** dropdown to **Secret** (not **Text**), give it the name and value, **Deploy** to apply it. Both paths hit the same underlying store and produce an identical result; the dashboard's **Text** type is a different, plaintext kind of variable that behaves nothing like this (see the note below), so the dropdown matters.
 
-Skip `DISPOSABLE_DOMAIN` entirely for mail.tm mode. Where to find the Discord values: [discord-adapter.md](discord-adapter.md). Want Telegram and/or Slack instead of (or alongside) Discord? Their secrets are separate, see [telegram-adapter.md](telegram-adapter.md) and [slack-adapter.md](slack-adapter.md).
+Skip `DISPOSABLE_DOMAIN` entirely for no-domain mode. Where to find the Discord values: [discord-adapter.md](discord-adapter.md). Want Telegram and/or Slack instead of (or alongside) Discord? Their secrets are separate, see [telegram-adapter.md](telegram-adapter.md) and [slack-adapter.md](slack-adapter.md).
 
 Secrets (either path above) rather than plaintext `vars` because they stay out of the repo and survive deploys. A **Text** variable added from the dashboard does not survive: it gets silently overwritten the next time the Worker is deployed by whatever `wrangler.jsonc` declares (only `ADAPTERS` is declared there, so anything else set as **Text** just vanishes on the next `wrangler deploy` or Workers Build). This is the single most common way people lose a setting they were sure they'd saved.
 
 ## 4. Point your domain at Email Routing
 
-**Skip in mail.tm mode.**
+**Skip in no-domain mode.**
 
 The step most likely to trip you up. If your domain already has MX records, turning on Email Routing does not overwrite them for you. Check before assuming:
 
@@ -96,13 +96,17 @@ npm run cf:deploy
 
 Mail is stored now but goes nowhere until at least one delivery platform is set up: [discord-adapter.md](discord-adapter.md) (Interactions Endpoint URL is the Worker's URL plus `/interactions`), [telegram-adapter.md](telegram-adapter.md) (webhook URL is the Worker's URL plus `/telegram-webhook`), and/or [slack-adapter.md](slack-adapter.md) (Request URL is the Worker's URL plus `/slack/commands`). Any combination can run at once, or just one.
 
-## mail.tm mode
+## No-domain mode
 
-**Some sites block it.** mail.tm is a recognizable public disposable-mail service, and plenty of signup forms reject known temp-mail domains. Not looking disposable is most of the reason to run your own domain. A rejected address is this, not a bug.
+**Some sites block it.** Anyone can use the public API's domains, and plenty of signup forms reject shared temp-mail domains. Not looking disposable is most of the reason to run your own domain. A rejected address is this, not a bug.
 
 **Mail is slower.** Cron triggers have a one minute floor, so mail shows up in about 30 seconds on average, 60 at worst.
 
-**Addresses are real mailboxes.** `/new` provisions one through mail.tm's API and stores the password to poll it. `/torch` and expiry delete the account on their side during cleanup.
+**Addresses are real mailboxes.** `/new` creates one through the public API and stores the password to poll it. `/torch` and expiry delete it there during cleanup.
+
+**Mail passes through our servers.** The public API receives it, and it's deleted there when your Worker picks it up. With your own domain, mail never touches our servers.
+
+**Upgrading from an older version?** Older versions used mail.tm for this. Addresses you already have keep working there, and new ones use the public API.
 
 Everything else matches domain mode.
 
@@ -125,7 +129,7 @@ npx wrangler d1 execute cinderbox --remote --file=migrations/0011_index_deleted_
 | Migration | Adds |
 |---|---|
 | `0001_add_revoked_at.sql` | When an address was torched |
-| `0002_add_receiver_data.sql` | mail.tm support |
+| `0002_add_receiver_data.sql` | No-domain support |
 | `0003_add_permanent.sql` | Permanent addresses |
 | `0004_add_counters.sql` | Status page totals |
 | `0005_add_received_counter.sql` | The emails received total |

@@ -1,13 +1,13 @@
 import { deleteExpiredAndRevoked, deleteStaleRateLimits, listExpiredAndRevoked } from "../../core/db.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
-import { deleteAccount, getToken } from "./client.ts";
+import { deleteAccount, getToken, MAILTM_API } from "./client.ts";
 import type { MailtmReceiverData } from "./address.ts";
 
 const CLEANUP_GRACE_SECONDS = 24 * 60 * 60;
 const STALE_RATE_LIMIT_SECONDS = 30 * 24 * 60 * 60;
 
 // Rows about to be hard-deleted here are the only chance to also delete the
-// mailbox on mail.tm's side. Miss this window and the account just sits on
+// remote mailbox. Miss this window and the account just sits on
 // their server forever, still counting against whatever account limits they
 // enforce, for no benefit to anyone.
 export async function runMailtmCleanup(db: SqlExecutor): Promise<void> {
@@ -22,12 +22,13 @@ export async function runMailtmCleanup(db: SqlExecutor): Promise<void> {
       if (receiverData.provider !== "mailtm" || !receiverData.password || !receiverData.accountId) {
         continue;
       }
-      const token = await getToken(row.address, receiverData.password);
-      await deleteAccount(token, receiverData.accountId);
+      const api = receiverData.api ?? MAILTM_API;
+      const token = await getToken(api, row.address, receiverData.password);
+      await deleteAccount(api, token, receiverData.accountId);
     } catch (err) {
-      // Don't let one account's cleanup failure (already deleted, mail.tm
+      // Don't let one account's cleanup failure (already deleted, the API
       // briefly down, whatever) block the row from being dropped here too.
-      console.error(`mail.tm account cleanup failed for #${row.short_id ?? "?"}:`, err instanceof Error ? err.message : err);
+      console.error(`remote mailbox cleanup failed for #${row.short_id ?? "?"}:`, err instanceof Error ? err.message : err);
     }
   }
 

@@ -22,7 +22,7 @@ function usesOwnDomain(env: SlackWebhookEnv): boolean {
 }
 
 // Slack expects a response within 3 seconds. Every handler is DB-only except
-// /cm-new in mail.tm mode, which makes sequential calls to mail.tm; those are
+// /cm-new in no-domain mode, which makes sequential calls to the public API; those are
 // kept few (cached domain, capped retries) rather than moved to the async
 // response_url path. A timeout there can still leave a created address the
 // user didn't see; /cm-list shows it.

@@ -13,7 +13,7 @@ Use secrets for anything specific to your deployment. `wrangler.jsonc` is commit
 | `TELEGRAM_WEBHOOK_SECRET` | only if this Worker handles the Telegram webhook itself | | One you make up, not one Telegram gives you. Verifies a webhook call actually came from Telegram. Unused if you split Telegram onto its own Worker via `wrangler.telegram.jsonc` and it's set there instead. See [telegram-adapter.md](telegram-adapter.md). |
 | `SLACK_BOT_TOKEN` | if `ADAPTERS` includes `slack` | | Bot User OAuth Token (`xoxb-...`), from your Slack app's OAuth & Permissions page. |
 | `SLACK_SIGNING_SECRET` | if `ADAPTERS` includes `slack` | | Verifies that slash command requests actually came from Slack. From the app's Basic Information page. See [slack-adapter.md](slack-adapter.md). |
-| `DISPOSABLE_DOMAIN` | no | unset | Domain addresses are generated on. Unset means mail.tm mode: addresses on mail.tm's domain, no domain of your own needed. Set independently per Worker if you're running Telegram split onto its own Worker; Cloudflare doesn't share secrets between Workers. |
+| `DISPOSABLE_DOMAIN` | no | unset | Domain addresses are generated on. Unset means no-domain mode: free addresses from the Cindermail [public API](public-api.md), no domain of your own needed. Set independently per Worker if you're running Telegram split onto its own Worker; Cloudflare doesn't share secrets between Workers. |
 | `ADAPTERS` | no | `discord` | Comma separated list of enabled delivery adapters: `discord`, `telegram`, `slack`, or any combination. |
 | `PUBLIC_URL` | only for the webview | unset | Public origin of this Worker (`https://mail.example.com`), used to build "View full email" links. Unset means `/webview` can't be turned on at all, which is the default: no `PUBLIC_URL`, nothing stored. |
 | `MAX_ACTIVE_ADDRESSES` | no | `5` | Addresses one owner can hold at once. |
@@ -31,14 +31,14 @@ In `wrangler.jsonc` under `triggers.crons`, not variables:
 
 | Schedule | What it does |
 |---|---|
-| `0 3 * * *` | Daily: deletes expired and torched addresses, clears stale rate-limit rows, deletes webview copies past their 7 days, sends expiry reminders, and deletes the remote mailbox behind any dropped mail.tm-backed address, regardless of whether this Worker's own `DISPOSABLE_DOMAIN` is set. |
-| `*/1 * * * *` | **Not in the default config. Add it for mail.tm mode.** Polls mail.tm for any mail.tm-backed address in the database, regardless of this Worker's own `DISPOSABLE_DOMAIN`. |
+| `0 3 * * *` | Daily: deletes expired and torched addresses, clears stale rate-limit rows, deletes webview copies past their 7 days, sends expiry reminders, and deletes the remote mailbox behind any dropped public API address, regardless of whether this Worker's own `DISPOSABLE_DOMAIN` is set. |
+| `*/1 * * * *` | **Not in the default config. Add it for no-domain mode.** Checks for new mail on any public API address in the database, regardless of this Worker's own `DISPOSABLE_DOMAIN`. |
 
-The poll is opt-in because a cron trigger can't be conditional on a setting: listed by default, it would invoke the Worker every minute on domain deployments that never poll anything. If you run mail.tm mode, or split Telegram onto its own Worker running in mail.tm mode while this one uses a domain, add `"*/1 * * * *"` to `triggers.crons` in `wrangler.jsonc` and redeploy; without it mail.tm-backed addresses receive nothing. The daily cleanup still removes their remote mailboxes either way.
+The poll is opt-in because a cron trigger can't be conditional on a setting: listed by default, it would invoke the Worker every minute on domain deployments that never poll anything. If you run no-domain mode, or split Telegram onto its own Worker running in no-domain mode while this one uses a domain, add `"*/1 * * * *"` to `triggers.crons` in `wrangler.jsonc` and redeploy; without it public API addresses receive nothing. The daily cleanup still removes their remote mailboxes either way.
 
 Once the poll is listed, `scheduled()` runs it unconditionally rather than gating on this Worker's own mode, for the same split-Worker reason.
 
-With the poll enabled, the one minute floor on cron triggers is why mail.tm mode averages about 30 seconds to deliver.
+With the poll enabled, the one minute floor on cron triggers is why no-domain mode averages about 30 seconds to deliver.
 
 Times are UTC. The daily one sends reminder messages, so its hour decides when people get notified.
 

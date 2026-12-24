@@ -13,7 +13,7 @@ import {
 
 // Deliberately not Cloudflare's ForwardableEmailMessage: postal-mime accepts
 // every raw format either mode hands it (a ReadableStream from Email Routing,
-// a string from mail.tm's API), so this is the only shape core needs.
+// a string from the public API), so this is the only shape core needs.
 export interface InboundMessage {
   to: string;
   from: string;

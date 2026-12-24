@@ -1,7 +1,7 @@
 {
   "name": "cinderbox",
-  "version": "0.10.2",
-  "description": "Disposable email addresses on your own domain, delivered to Discord, Telegram, or Slack. Runs on Cloudflare Workers with Email Routing and D1, or on mail.tm with no domain at all.",
+  "version": "0.11.0",
+  "description": "Disposable email addresses on your own domain, delivered to Discord, Telegram, or Slack. Runs on Cloudflare Workers with Email Routing and D1, or on the free Cindermail public API with no domain at all.",
   "license": "MIT",
   "type": "module",
   "private": true,
@@ -23,7 +23,7 @@
   "cloudflare": {
     "bindings": {
       "DISPOSABLE_DOMAIN": {
-        "description": "A domain you own, already added to this Cloudflare account. Type none to run on mail.tm's domain instead, which needs no domain or DNS."
+        "description": "A domain you own, already added to this Cloudflare account. Type none to use free addresses from the Cindermail public API instead, which needs no domain or DNS."
       },
       "DISCORD_TOKEN": {
         "description": "Bot token, from the Bot tab of your Discord application"

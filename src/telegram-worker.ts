@@ -9,7 +9,7 @@ import { handleTelegramWebhookRequest, type TelegramWebhookEnv } from "./adapter
 // (owner_type distinguishes Discord- from Telegram-owned rows in the same
 // table) but has no Email Routing and no cron -- src/worker.ts stays the
 // only thing that processes inbound mail and runs cleanup, so there's
-// exactly one place that could double-run the mail.tm poller or the daily
+// exactly one place that could double-run the no-domain poller or the daily
 // cleanup. DISPOSABLE_DOMAIN is set independently here too, since
 // Cloudflare doesn't share secrets across Workers -- keep the two in sync
 // by hand.

@@ -175,7 +175,7 @@ async function setupCloudflare(mode: "domain" | "mailtm"): Promise<void> {
       secrets.DISPOSABLE_DOMAIN = domain;
     }
   }
-  // mail.tm mode wants DISPOSABLE_DOMAIN unset, which is already the default,
+  // Running without a domain wants DISPOSABLE_DOMAIN unset, which is already the default,
   // so there's nothing to write for it.
 
   Object.assign(secrets, await askLimits());
@@ -234,7 +234,7 @@ async function setupCloudflare(mode: "domain" | "mailtm"): Promise<void> {
   if (mode === "domain") {
     console.log(`  ${step++}. Add a catch-all Email Routing rule whose action is this Worker.`);
   } else {
-    console.log("  No DNS or Email Routing to set up, mail.tm handles receiving.");
+    console.log("  No DNS or Email Routing to set up, the Cindermail public API receives your mail.");
   }
   console.log("  Full walkthrough: docs/deploy-cloudflare.md, then whichever of");
   console.log("  docs/discord-adapter.md, docs/telegram-adapter.md, or docs/slack-adapter.md");
@@ -250,9 +250,9 @@ async function main(): Promise<void> {
   }
 
   console.log("\nWhere should addresses live?\n");
-  console.log("  1) mail.tm's domain   nothing to buy, nothing to configure.");
+  console.log("  1) no domain          free addresses from the Cindermail public API.");
   console.log("  2) a domain you own   doesn't look disposable, so it isn't");
-  console.log("                        blocked by signup forms the way mail.tm is.\n");
+  console.log("                        blocked by signup forms as often.\n");
   console.log("  Both run the same Worker on Cloudflare. You can switch later");
   console.log("  by changing DISPOSABLE_DOMAIN, no redeploy needed.\n");
 

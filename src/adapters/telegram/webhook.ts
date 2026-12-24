@@ -95,7 +95,7 @@ export async function handleTelegramWebhookRequest(
   }
 
   // Anything non-2xx makes Telegram redeliver the update, which would re-run
-  // a command whose side effects (rate-limit row, new address, mail.tm
+  // a command whose side effects (rate-limit row, new address, public API
   // account, torch) are already committed. So neither a failed handler nor a
   // reply Telegram refuses to deliver (bot blocked, no rights in a group) is
   // allowed to escape as a 500.

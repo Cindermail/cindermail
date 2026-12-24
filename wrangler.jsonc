@@ -7,7 +7,7 @@
   //
   // DISPOSABLE_DOMAIN is what picks the Worker's mode: set it to a domain
   // you own to receive through Email Routing, or leave it unset to run on
-  // mail.tm instead, needing no domain, no DNS and no Email Routing. Unset
+  // the free Cindermail public API, needing no domain, no DNS and no Email Routing. Unset
   // is the default precisely because it needs nothing.
   //
   // Committed rather than gitignored because Cloudflare Workers Builds
@@ -44,10 +44,10 @@
       "database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
-  // Daily cleanup only. The every-minute mail.tm poll is not listed because a
+  // Daily cleanup only. The every-minute mail check is not listed because a
   // cron trigger can't be conditional on DISPOSABLE_DOMAIN: listed here, it
   // invokes the Worker 1,440 times a day on domain deployments that never
-  // need it. Running in mail.tm mode? Add "*/1 * * * *" to this array.
+  // need it. Running without a domain? Add "*/1 * * * *" to this array.
   "triggers": {
     "crons": ["0 3 * * *"]
   },

@@ -13,7 +13,7 @@ const MAX_CREATE_ATTEMPTS = 5;
 // characters of the alphabet.
 const REJECTION_LIMIT = 256 - (256 % ALPHABET.length);
 
-// Exported since other receivers (mail.tm) need their own random strings
+// Exported since other receivers (the public API) need their own random strings
 // (a local part, an account password) with the same guarantee.
 export function randomAlphanumeric(length: number): string {
   let out = "";
@@ -120,7 +120,7 @@ export async function createAddress(
   throw new Error("failed to allocate a unique address after several attempts");
 }
 
-// For receivers that provision the address themselves (mail.tm calls their
+// For receivers that provision the address themselves (the public API makes its
 // API and gets an address back, rather than inventing a local part on a
 // domain we own) and just need it persisted. receiverData is opaque to core,
 // see schema.sql for what it's for.
@@ -217,7 +217,7 @@ export async function listActiveAddressesWithReceiverData(db: SqlExecutor): Prom
 }
 
 // Same rows deleteExpiredAndRevoked would remove, but as a read. A receiver
-// that needs to clean up external state (mail.tm deleting the account on
+// that needs to clean up external state (the public API deleting the account on
 // its side) has to know which rows are about to go before they're gone.
 export async function listExpiredAndRevoked(db: SqlExecutor, graceSeconds: number): Promise<AddressRow[]> {
   const now = Math.floor(Date.now() / 1000);

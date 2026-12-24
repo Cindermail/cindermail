@@ -42,7 +42,7 @@ import pkg from "../package.json";
 //
 //   set   -> your own domain. Mail arrives through Email Routing's catch-all
 //            hitting email() below. Needs DNS and a zone.
-//   unset -> mail.tm. Addresses are provisioned on mail.tm's domain and
+//   unset -> no domain. Addresses come from the Cindermail public API and
 //            their API is polled on a cron instead, no domain, no DNS, no
 //            Email Routing. email() is never invoked because nothing routes
 //            mail here.
@@ -52,7 +52,7 @@ import pkg from "../package.json";
 // two entrypoints to keep in sync.
 export interface Env {
   DB: D1Database;
-  // Optional: leave unset to run in mail.tm mode.
+  // Optional: leave unset to run without a domain.
   DISPOSABLE_DOMAIN?: string;
   ADAPTERS: string;
   DISCORD_TOKEN: string;
@@ -88,7 +88,7 @@ export interface Env {
 }
 
 // Matches the daily schedule in wrangler.jsonc. Every other cron that fires
-// is the frequent mail.tm poll, which no-ops immediately in domain mode.
+// is the frequent no-domain poll, which no-ops immediately in domain mode.
 const CLEANUP_CRON = "0 3 * * *";
 
 // Cloudflare doesn't cache a Worker's own responses at the edge, so the
@@ -349,11 +349,11 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
       const env = dropNoneValues(rawEnv);
       const db = createD1Executor(env.DB);
 
-      // Not gated on this Worker's own DISPOSABLE_DOMAIN: a mail.tm-backed
+      // Not gated on this Worker's own DISPOSABLE_DOMAIN: a public-API-backed
       // address can exist in this same database even when this Worker is in
       // domain mode, created by another adapter (e.g. the Telegram Worker)
-      // that's independently in mail.tm mode. pollOnce already no-ops cheaply
-      // when there's nothing mail.tm-backed to poll, so there's no benefit to
+      // that's independently in no-domain mode. pollOnce already no-ops cheaply
+      // when there's nothing public-API-backed to poll, so there's no benefit to
       // skipping the call based on a setting that no longer tells you whether
       // any row actually needs it.
       if (event.cron !== CLEANUP_CRON) {
@@ -402,8 +402,8 @@ export function createWorker(extend?: (env: Env) => Partial<CommandConfig>) {
       }
 
       // Same reasoning as the poll above: runMailtmCleanup handles both kinds
-      // of row in one pass (it deletes each mailbox on mail.tm's side first
-      // for mail.tm-backed rows, which plain deleteExpiredAndRevoked can't
+      // of row in one pass (it deletes each mailbox on the API's side first
+      // for public-API-backed rows, which plain deleteExpiredAndRevoked can't
       // do, then runs that and deleteStaleRateLimits regardless), so it's a
       // strict superset of the domain-only path rather than an alternative
       // to it.

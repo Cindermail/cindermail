@@ -35,7 +35,7 @@ You need:
 **Do you have a domain?** You can use Cindermail with or without one.
 
 - **With your own domain:** mail arrives in seconds, and websites rarely block it. The domain must be [added to Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) first. Don't use one that already receives your email.
-- **Without a domain:** it's free, using addresses from a service called mail.tm. Mail can take up to a minute, and some websites block these addresses.
+- **Without a domain:** it's free, using addresses from our [public API](public-api.md). You don't need to sign up for it. Mail can take up to a minute, and some websites block these addresses. Mail passes through our servers, and is deleted from them when your bot picks it up.
 
 ## 1. Create your Telegram bot
 
@@ -232,7 +232,7 @@ Parts in `[ ]` are optional. Some examples:
 
 **The terminal says `Required Worker name missing`.** You're in the wrong folder. Go to your `cindermail` folder and run the command again.
 
-**A website won't accept the address.** Many websites block mail.tm addresses. Using your own domain usually fixes this.
+**A website won't accept the address.** Some websites block shared addresses like the ones from the public API. Using your own domain usually fixes this.
 
 Still stuck? [Open an issue](https://github.com/Cindermail/cindermail/issues) and say which step you're on. Never include your tokens or secrets.
 
@@ -257,7 +257,7 @@ If your main Worker is in domain mode, also set `DISPOSABLE_DOMAIN` on this one 
 npx wrangler secret put DISPOSABLE_DOMAIN --config wrangler.telegram.jsonc
 ```
 
-Skip that and this Worker falls back to mail.tm mode regardless of what the main Worker does, since it has no way to know otherwise.
+Skip that and this Worker falls back to public API addresses regardless of what the main Worker does, since it has no way to know otherwise.
 
 Webhook path is `/webhook` on this second Worker (not `/telegram-webhook`), and it needs `TELEGRAM_BOT_TOKEN` set on the **main** Worker too, so it can deliver inbound mail to Telegram users. That part always runs on whichever Worker owns Email Routing and the cron, regardless of which Worker handles the webhook itself. Point `setWebhook` at this second Worker's own URL, still reusing the same `$TOKEN` and `$SECRET`.
 

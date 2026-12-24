@@ -1,5 +1,6 @@
-// Thin wrapper around mail.tm's REST API. Verified live against the real
-// API while building this:
+// Thin wrapper around the Cindermail public API, which has the same paths and
+// replies as mail.tm's. Addresses made by older versions live on mail.tm, so
+// every call says which of the two it's for:
 //   GET  /domains                     -> list of usable domains
 //   POST /accounts                    -> create a mailbox
 //   POST /token                       -> auth, get a bearer token
@@ -12,7 +13,8 @@
 //                                         which postal-mime accepts directly
 //   DELETE /messages/{id}             -> 204
 //   DELETE /accounts/{id}             -> 204
-const API_BASE = "https://api.mail.tm";
+export const CINDERMAIL_API = "https://api.cindermail.xyz";
+export const MAILTM_API = "https://api.mail.tm";
 
 export class MailtmApiError extends Error {
   status: number;
@@ -23,8 +25,8 @@ export class MailtmApiError extends Error {
   }
 }
 
-async function mailtmFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await fetch(`${API_BASE}${path}`, {
+async function mailtmFetch(api: string, path: string, init: RequestInit = {}): Promise<Response> {
+  const response = await fetch(`${api}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
@@ -33,7 +35,7 @@ async function mailtmFetch(path: string, init: RequestInit = {}): Promise<Respon
   });
   if (!response.ok) {
     const body = await response.text().catch(() => "");
-    throw new MailtmApiError(response.status, `mail.tm ${path} failed: ${response.status} ${body}`);
+    throw new MailtmApiError(response.status, `${api}${path} failed: ${response.status} ${body}`);
   }
   return response;
 }
@@ -43,7 +45,7 @@ function authHeader(token: string): Record<string, string> {
 }
 
 // The active domain changes rarely; caching it per isolate drops one of the
-// sequential mail.tm round trips /new makes inside Discord's and Slack's
+// sequential round trips /new makes inside Discord's and Slack's
 // 3-second reply window. The fetch itself is read-only, so it's safe to
 // time out.
 const DOMAIN_CACHE_SECONDS = 600;
@@ -54,18 +56,18 @@ export async function getActiveDomain(): Promise<string> {
   if (cachedDomain && now - cachedDomain.fetchedAt < DOMAIN_CACHE_SECONDS) {
     return cachedDomain.domain;
   }
-  const response = await mailtmFetch("/domains", { signal: AbortSignal.timeout(1500) });
+  const response = await mailtmFetch(CINDERMAIL_API, "/domains", { signal: AbortSignal.timeout(1500) });
   const body = (await response.json()) as { "hydra:member": { domain: string; isActive: boolean }[] };
   const active = body["hydra:member"].find((d) => d.isActive);
   if (!active) {
-    throw new Error("mail.tm has no active domains available right now");
+    throw new Error("the Cindermail public API has no domains available right now");
   }
   cachedDomain = { domain: active.domain, fetchedAt: now };
   return active.domain;
 }
 
-export async function createAccount(address: string, password: string): Promise<{ id: string }> {
-  const response = await mailtmFetch("/accounts", {
+export async function createAccount(api: string, address: string, password: string): Promise<{ id: string }> {
+  const response = await mailtmFetch(api, "/accounts", {
     method: "POST",
     body: JSON.stringify({ address, password }),
   });
@@ -73,8 +75,8 @@ export async function createAccount(address: string, password: string): Promise<
   return { id: body.id };
 }
 
-export async function getToken(address: string, password: string): Promise<string> {
-  const response = await mailtmFetch("/token", {
+export async function getToken(api: string, address: string, password: string): Promise<string> {
+  const response = await mailtmFetch(api, "/token", {
     method: "POST",
     body: JSON.stringify({ address, password }),
   });
@@ -85,26 +87,26 @@ export async function getToken(address: string, password: string): Promise<strin
 export interface MailtmMessageSummary {
   id: string;
   sourceUrl: string;
-  // Bytes, as reported by mail.tm. 0 if absent.
+  // Bytes, as reported by the API. 0 if absent.
   size: number;
 }
 
-export async function listMessages(token: string): Promise<MailtmMessageSummary[]> {
-  const response = await mailtmFetch("/messages", { headers: authHeader(token) });
+export async function listMessages(api: string, token: string): Promise<MailtmMessageSummary[]> {
+  const response = await mailtmFetch(api, "/messages", { headers: authHeader(token) });
   const body = (await response.json()) as { "hydra:member": { id: string; sourceUrl: string; size?: number }[] };
   return body["hydra:member"].map((m) => ({ id: m.id, sourceUrl: m.sourceUrl, size: Number(m.size) || 0 }));
 }
 
-export async function fetchSource(token: string, sourceUrl: string): Promise<string> {
-  const response = await mailtmFetch(sourceUrl, { headers: authHeader(token) });
+export async function fetchSource(api: string, token: string, sourceUrl: string): Promise<string> {
+  const response = await mailtmFetch(api, sourceUrl, { headers: authHeader(token) });
   const body = (await response.json()) as { data: string };
   return body.data;
 }
 
-export async function deleteMessage(token: string, messageId: string): Promise<void> {
-  await mailtmFetch(`/messages/${messageId}`, { method: "DELETE", headers: authHeader(token) });
+export async function deleteMessage(api: string, token: string, messageId: string): Promise<void> {
+  await mailtmFetch(api, `/messages/${messageId}`, { method: "DELETE", headers: authHeader(token) });
 }
 
-export async function deleteAccount(token: string, accountId: string): Promise<void> {
-  await mailtmFetch(`/accounts/${accountId}`, { method: "DELETE", headers: authHeader(token) });
+export async function deleteAccount(api: string, token: string, accountId: string): Promise<void> {
+  await mailtmFetch(api, `/accounts/${accountId}`, { method: "DELETE", headers: authHeader(token) });
 }

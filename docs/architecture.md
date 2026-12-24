@@ -1,14 +1,14 @@
 # Architecture
 
-One Cloudflare Worker by default. Email Routing (or mail.tm) receives, D1 stores, Discord and/or Telegram and/or Slack deliver.
+One Cloudflare Worker by default. Email Routing (or the Cindermail public API) receives, D1 stores, Discord and/or Telegram and/or Slack deliver.
 
 ```
 src/worker.ts             The main entrypoint. fetch() serves Discord
                           interactions, the Telegram webhook (optional, see
                           below), Slack slash commands, and the status page.
                           email() takes inbound mail from Email Routing.
-                          scheduled() runs the mail.tm poll and the daily
-                          cleanup. Picks domain vs mail.tm mode from whether
+                          scheduled() runs the no-domain poll and the daily
+                          cleanup. Picks domain vs no-domain mode from whether
                           DISPOSABLE_DOMAIN is set.
 src/telegram-worker.ts    An optional second entrypoint, only relevant if
                           you're running Discord and Telegram together and
@@ -16,7 +16,7 @@ src/telegram-worker.ts    An optional second entrypoint, only relevant if
                           docs/telegram-adapter.md. Owns only the Telegram
                           webhook -- no Email Routing, no cron, so there's
                           exactly one place (src/worker.ts) that could ever
-                          double-run the mail.tm poller or daily cleanup.
+                          double-run the no-domain poller or daily cleanup.
 src/core/                 Address CRUD, rate limiting, dispatch, MIME
                           parsing, plus command/config logic shared by every
                           chat-platform adapter (core/commands.ts,
@@ -27,9 +27,9 @@ src/core/storage.ts       SqlExecutor: the run/first/all interface core runs
 src/storage/d1.ts         The SqlExecutor implementation for D1.
 src/adapters/             Delivery adapters. discord/, telegram/, and slack/
                           all ship built in.
-src/receivers/mailtm/     mail.tm's API client, the poller, and its cleanup
+src/receivers/mailtm/     The public API client, the poller, and its cleanup
                           (which deletes the remote mailbox before dropping
-                          the row). Used for any mail.tm-backed address
+                          the row). Used for any public API address
                           regardless of which Worker created it.
 src/counter-page.ts       The status page's HTML, inlined, no external
                           assets.
@@ -40,9 +40,9 @@ src/counter-page.ts       The status page's HTML, inlined, no external
 `DISPOSABLE_DOMAIN` decides how addresses get created on whichever Worker you're looking at:
 
 - **Set.** Addresses are generated on your domain. Cloudflare Email Routing's catch-all rule invokes `email()`.
-- **Empty.** `createMailtmAddress` provisions a real mailbox on mail.tm per `/new`.
+- **Empty.** `createMailtmAddress` creates a real mailbox on the Cindermail [public API](public-api.md) per `/new`. Addresses made by older versions are on mail.tm, whose API works the same way, and keep working there.
 
-The poll cron and daily cleanup run unconditionally on `src/worker.ts` regardless of this setting, since the database can hold a mix of both kinds of address at once, for example if Telegram is split onto its own Worker independently running in mail.tm mode while the main Worker is in domain mode. Both `pollOnce` and `runMailtmCleanup` already no-op cheaply for rows that aren't mail.tm-backed, so there's no benefit to gating either call on this Worker's own mode.
+The poll cron and daily cleanup run unconditionally on `src/worker.ts` regardless of this setting, since the database can hold a mix of both kinds of address at once, for example if Telegram is split onto its own Worker independently running in no-domain mode while the main Worker is in domain mode. Both `pollOnce` and `runMailtmCleanup` already no-op cheaply for rows that aren't public API addresses, so there's no benefit to gating either call on this Worker's own mode.
 
 Everything else, commands, storage, delivery, cleanup, the status page, is identical between modes.
 

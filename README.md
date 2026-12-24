@@ -22,13 +22,13 @@ Give out `x7k2p9qzrm@yourdomain.com` instead of your real address. Mail sent to 
 
 Addresses sit on a domain you own, so nothing flags them as disposable the way public temp-mail domains get flagged. Runs on Cloudflare's free tier: Email Routing receives, D1 stores, one Worker does the rest. Nothing to keep alive.
 
-No domain? Leave one setting unset and it uses mail.tm's instead.
+No domain? Leave one setting unset and it uses free addresses from the [Cindermail public API](docs/public-api.md).
 
 ## Deploy
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Cindermail/cindermail)
 
-Forks the repo, creates the database, deploys the Worker, prompts for your domain and credentials for whichever platforms you fill in (Discord, Telegram, Slack, any combination, type `none` in any field you want to skip). `none` for the domain means mail.tm mode.
+Forks the repo, creates the database, deploys the Worker, prompts for your domain and credentials for whichever platforms you fill in (Discord, Telegram, Slack, any combination, type `none` in any field you want to skip). `none` for the domain means it uses the public API's addresses.
 
 The button can't do everything: you still load the database schema and connect your chat platform. Follow the full guide for [Discord](docs/discord-adapter.md), [Telegram](docs/telegram-adapter.md) or [Slack](docs/slack-adapter.md).
 

@@ -2,7 +2,7 @@ import { listActiveAddressesWithReceiverData } from "../../core/db.ts";
 import type { Dispatcher } from "../../core/dispatch.ts";
 import { handleInboundEmail, type InboxContext, type WebviewContext } from "../../core/email.ts";
 import type { SqlExecutor } from "../../core/storage.ts";
-import { deleteMessage, fetchSource, getToken, listMessages } from "./client.ts";
+import { deleteMessage, fetchSource, getToken, listMessages, MAILTM_API } from "./client.ts";
 import type { MailtmReceiverData } from "./address.ts";
 
 function parseReceiverData(receiverData: string | null): MailtmReceiverData | null {
@@ -29,11 +29,11 @@ function shuffle<T>(items: T[]): T[] {
   return items;
 }
 
-// mail.tm has no push mechanism worth relying on for a simple poller, so
-// this just checks every mail.tm-backed address on an interval. There's no
+// There's no push mechanism worth relying on for a simple poller, so
+// this just checks every address with a remote mailbox on an interval. There's no
 // reliable seen= filter on their /messages endpoint (verified live: it
 // accepts the query param but doesn't actually filter), so instead of
-// tracking seen state, each message is deleted from mail.tm right after
+// tracking seen state, each message is deleted from the API right after
 // it's been handed to the core, keeping every future poll's list small and
 // made only of genuinely unprocessed mail.
 export async function pollOnce(
@@ -53,8 +53,9 @@ export async function pollOnce(
     }
 
     try {
-      const token = await getToken(row.address, receiverData.password);
-      const messages = await listMessages(token);
+      const api = receiverData.api ?? MAILTM_API;
+      const token = await getToken(api, row.address, receiverData.password);
+      const messages = await listMessages(api, token);
 
       for (const message of messages) {
         // Deleted before it's handled, so delivery is at-most-once: a
@@ -62,25 +63,25 @@ export async function pollOnce(
         // is gone after one attempt instead of being fetched and retried
         // every minute forever. A failed delete also means an overlapping
         // run already claimed it, so it's skipped rather than delivered twice.
-        const raw = message.size > MAX_SOURCE_BYTES ? null : await fetchSource(token, message.sourceUrl);
+        const raw = message.size > MAX_SOURCE_BYTES ? null : await fetchSource(api, token, message.sourceUrl);
         try {
-          await deleteMessage(token, message.id);
+          await deleteMessage(api, token, message.id);
         } catch (err) {
-          console.warn(`mail.tm message not claimed, skipping: ${err instanceof Error ? err.message : String(err)}`);
+          console.warn(`message not claimed, skipping: ${err instanceof Error ? err.message : String(err)}`);
           continue;
         }
         if (raw === null) {
-          console.warn("mail.tm message over the size cap, dropped unread");
+          console.warn("message over the size cap, dropped unread");
           continue;
         }
         try {
           await handleInboundEmail({ to: row.address, from: "unknown", raw }, db, dispatcher, webview, inbox);
         } catch (err) {
-          console.error(`mail.tm message dropped: ${err instanceof Error ? err.message : String(err)}`);
+          console.error(`message dropped: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
     } catch (err) {
-      console.error(`mail.tm poll failed for #${row.short_id ?? "?"}:`, err instanceof Error ? err.message : err);
+      console.error(`mail poll failed for #${row.short_id ?? "?"}:`, err instanceof Error ? err.message : err);
     }
   }
 }

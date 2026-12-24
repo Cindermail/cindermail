@@ -3,7 +3,7 @@ import type { SqlExecutor } from "./storage.ts";
 import type { OwnerRef } from "./types.ts";
 
 // How a new address actually gets created differs by mode: a domain you own
-// means inventing a random local part, mail.tm means calling their API and
+// means inventing a random local part, no domain means calling the public API and
 // getting an address back. Injecting this keeps command handling identical
 // across both instead of each needing its own copy of /new, /list, /extend,
 // /torch, and identical again across every chat platform adapter.

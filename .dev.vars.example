@@ -12,8 +12,8 @@
 # not declared in wrangler.jsonc gets overwritten the next time the Worker is
 # uploaded.
 
-# The domain addresses are generated on. Type none to run on mail.tm's
-# domain instead, which needs no domain, no DNS, and no Email Routing.
+# The domain addresses are generated on. Type none to use addresses
+# from the free Cindermail public API instead, which needs no domain, no DNS, and no Email Routing.
 DISPOSABLE_DOMAIN=
 
 # From your Discord application at discord.com/developers/applications.

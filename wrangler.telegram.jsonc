@@ -6,8 +6,8 @@
   // `wrangler deploy --config wrangler.telegram.jsonc`. Shares the same D1
   // database (same database_id below), so both Workers see the same rows.
   //
-  // No "triggers" here on purpose: cron (cleanup + the mail.tm poll) stays
-  // solely on cinderbox. Declaring crons here too would run the mail.tm
+  // No "triggers" here on purpose: cron (cleanup + the no-domain poll) stays
+  // solely on cinderbox. Declaring crons here too would run the no-domain
   // poller twice, independently racing to claim the same messages.
   "name": "cinderbox-telegram",
   "main": "src/telegram-worker.ts",
