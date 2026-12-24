@@ -34,6 +34,21 @@
       "DISCORD_APPLICATION_ID": {
         "description": "Application ID, from the General Information tab"
       },
+      "TELEGRAM_BOT_TOKEN": {
+        "description": "Optional, type none to skip Telegram. Bot token from @BotFather."
+      },
+      "TELEGRAM_WEBHOOK_SECRET": {
+        "description": "Optional, type none to skip Telegram. A secret you make up yourself."
+      },
+      "SLACK_BOT_TOKEN": {
+        "description": "Optional, type none to skip Slack. The Bot User OAuth Token (xoxb-...)."
+      },
+      "SLACK_SIGNING_SECRET": {
+        "description": "Optional, type none to skip Slack. From your Slack app's Basic Information page."
+      },
+      "PUBLIC_URL": {
+        "description": "Optional, type none to skip. The public address of this Worker, used for View full email links. With none, that feature stays off."
+      },
       "MAX_ACTIVE_ADDRESSES": {
         "description": "Optional, type none to skip. How many addresses one person can hold at once. Defaults to 5."
       }

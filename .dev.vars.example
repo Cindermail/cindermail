@@ -1,5 +1,6 @@
 # The button won't accept an empty field: type none for anything you don't
-# want to set.
+# want to set. The optional ones below are already filled in with none, so
+# only change them for the platforms you actually use.
 #
 # What the "Deploy to Cloudflare" button prompts for. Not read at runtime:
 # real values are stored encrypted by Cloudflare, set either by the button's
@@ -25,22 +26,22 @@ DISCORD_APPLICATION_ID=
 # `openssl rand -hex 32`) and also pass to Telegram's setWebhook call, so a
 # request can be confirmed as actually coming from Telegram. See
 # docs/telegram-adapter.md.
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_WEBHOOK_SECRET=
+TELEGRAM_BOT_TOKEN=none
+TELEGRAM_WEBHOOK_SECRET=none
 
 # Only needed if ADAPTERS includes "slack". Both come from your Slack app at
 # api.slack.com/apps: SLACK_BOT_TOKEN is the Bot User OAuth Token (xoxb-...)
 # under OAuth & Permissions, SLACK_SIGNING_SECRET is under Basic Information
 # > App Credentials. See docs/slack-adapter.md.
-SLACK_BOT_TOKEN=
-SLACK_SIGNING_SECRET=
+SLACK_BOT_TOKEN=none
+SLACK_SIGNING_SECRET=none
 
 # Optional. The public origin of this Worker ("https://mail.example.com"),
 # used to build the "View full email" links /webview turns on. Type none
 # and that feature can't be switched on at all, which also means nothing is
 # ever stored. See docs/configuration.md.
-PUBLIC_URL=
+PUBLIC_URL=none
 
 # Optional. Defaults to 5 if unset. See docs/configuration.md for everything
 # else that can be tuned this way.
-MAX_ACTIVE_ADDRESSES=
+MAX_ACTIVE_ADDRESSES=none
