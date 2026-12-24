@@ -1,171 +1,219 @@
-# Setting up the Discord adapter
+# Set up Cindermail on Discord
 
-This is what actually gets mail delivered. [deploy-cloudflare.md](deploy-cloudflare.md) only gets it as far as received and stored, so finish that first. Identical in either mode.
+This guide takes you from nothing to a working Discord bot that hands out disposable email addresses and sends you their mail. Do the steps in order.
 
-## What you need
+## Before you start
 
-- A cloned repo with `npm install` run in it. Steps 2 and 3 are commands, and `wrangler` comes from those dependencies rather than a global install.
-- A deployed Worker, so you have a URL for step 4.
+You need:
 
-If you deployed with the button, clone your fork now if you haven't. Registering slash commands is a script with no dashboard equivalent, so there's no way around having the repo locally.
+- a [Cloudflare](https://dash.cloudflare.com/sign-up) account (the free plan is enough)
+- a [GitHub](https://github.com/signup) account
+- a [Discord](https://discord.com) account
+- [Node.js](https://nodejs.org) 22.6 or newer
+- [Git](https://git-scm.com/downloads)
 
-Every command below assumes your terminal's current directory is that cloned repo folder. `wrangler` reads `wrangler.jsonc` from wherever you run it, so a command run from anywhere else (your home folder, a different project) fails with `Required Worker name missing` rather than doing what it says. That specific error means "wrong folder," not a real problem with your setup.
+**Do you have a domain?** You can use Cindermail with or without one.
 
-## 1. Create a Discord application
+- **With your own domain:** mail arrives in seconds, and websites rarely block it. The domain must be [added to Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) first. Don't use one that already receives your email.
+- **Without a domain:** it's free, using addresses from a service called mail.tm. Mail can take up to a minute, and some websites block these addresses.
 
-At [discord.com/developers/applications](https://discord.com/developers/applications), create an application and give it a bot user under the Bot tab.
+## 1. Create your Discord bot
 
-Two values on **General Information**. Application ID isn't secret, it's a public identifier; Public Key (Discord's own name for it) isn't either, it's only ever used to *verify* a signature, never to create one:
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and click **New Application**. Give it a name.
+2. On the **General Information** page, copy the **Application ID** and the **Public Key**.
+3. On the **Bot** page, click **Reset Token** and copy the token. Discord shows it only once.
 
 ![Discord's General Information page, with Application ID and Public Key both visible in plain text](images/discord-general-info.png)
 
-One value on the **Bot** tab, and this one actually is secret. Discord shows it exactly once, at creation or reset:
+Keep all three somewhere safe for the next steps. The token works like a password for your bot, so don't share it.
 
-![Discord's Bot page, with the Token field blurred and a "Reset Token" button next to it](images/discord-token.png)
+## 2. Deploy to Cloudflare
 
-So, three values total:
+Open the [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/Cindermail/cindermail) page. Sign in to Cloudflare and connect GitHub when it asks. Then fill in the form:
 
-- Bot token (Bot tab)
-- Public key (General Information)
-- Application ID (General Information)
+| Field | What to enter |
+|---|---|
+| `DISPOSABLE_DOMAIN` | Your domain, such as `example.com`. No domain? Enter `none` |
+| `DISCORD_TOKEN` | Your bot token |
+| `DISCORD_PUBLIC_KEY` | Your public key |
+| `DISCORD_APPLICATION_ID` | Your application ID |
+| Every other field | `none` |
 
-## 2. Give it those credentials
+Every field needs something in it, so enter `none` rather than leaving one empty. Don't change the names it suggests.
 
-The token and application ID get typed once here and reused for step 3 below, so set them as shell variables first rather than retyping either later:
+Click **Deploy** and wait for it to finish. Two things now exist:
 
-```bash
-TOKEN=<paste your bot token here>
-APP_ID=<paste your application ID here>
-echo "$TOKEN" | npx wrangler secret put DISCORD_TOKEN
-npx wrangler secret put DISCORD_PUBLIC_KEY
-echo "$APP_ID" | npx wrangler secret put DISCORD_APPLICATION_ID
-```
+- a copy of Cindermail on your GitHub account
+- a running Worker, which is what Cloudflare calls a small app, with an address like `https://cinderbox.your-name.workers.dev`
 
-`DISCORD_PUBLIC_KEY` still prompts interactively since it's only needed here, not reused anywhere else on this page. Everything's stored encrypted by Cloudflare, never written to a file here. `npm run setup` offers to run them for you.
+Copy the Worker's address. You'll need it soon.
 
-No terminal handy? Same result from **Workers & Pages → your Worker → Settings → Variables and Secrets → Add** for each one, **Type** set to **Secret**. Don't use the **Type: Text** option there, that's a plaintext variable that gets silently wiped the next time this Worker is deployed, since only `ADAPTERS` is declared in `wrangler.jsonc` and a redeploy makes that file the source of truth for anything not a Secret.
+## 3. Download your copy
 
-Skip this if the deploy button already collected them, but if you skip it, also generate `$TOKEN` and `$APP_ID` yourself before step 3, since that step needs them too and won't have anything to reuse.
-
-## 3. Register the slash commands
-
-This one reads them from your shell rather than from Cloudflare, since secrets there can't be read back. Reuse `$TOKEN` and `$APP_ID` from step 2, same terminal session:
+Open a terminal. On Mac that's the Terminal app, and on Windows it's PowerShell. Run these one at a time, and replace `YOUR-NAME` with your GitHub username:
 
 ```bash
-DISCORD_TOKEN=$TOKEN DISCORD_APPLICATION_ID=$APP_ID npm run register-commands
+git clone https://github.com/YOUR-NAME/cindermail.git
 ```
 
-Only needs re-running when a command's name or arguments change, not every deploy.
-
-## 4. Point Discord at your endpoint
-
-On General Information, set the Interactions Endpoint URL to your Worker's URL plus `/interactions`:
-
+```bash
+cd cindermail
 ```
-https://<your-worker>.<your-subdomain>.workers.dev/interactions
+
+```bash
+npm install
 ```
+
+```bash
+npx wrangler login
+```
+
+The last one opens your browser so you can connect your Cloudflare account. Keep this terminal open, because the next steps use it too.
+
+## 4. Set up the database
+
+Your database is empty at first. This adds the tables Cindermail needs:
+
+```bash
+npm run cf:db:init
+```
+
+If it asks whether to continue, type `y`. You only do this once.
+
+## 5. Add the commands to Discord
+
+This tells Discord about `/new`, `/list` and the rest. Put your own token and application ID between the quotes.
+
+On Mac or Linux:
+
+```bash
+DISCORD_TOKEN="your-token" DISCORD_APPLICATION_ID="your-id" npm run register-commands
+```
+
+On Windows:
+
+```powershell
+$env:DISCORD_TOKEN="your-token"; $env:DISCORD_APPLICATION_ID="your-id"; npm run register-commands
+```
+
+It says `Commands registered successfully.` when it's done.
+
+## 6. Connect Discord to your Worker
+
+1. Go back to **General Information** in the Developer Portal.
+2. In **Interactions Endpoint URL**, enter your Worker's address with `/interactions` on the end. For example: `https://cinderbox.your-name.workers.dev/interactions`
+3. Click **Save Changes**.
 
 ![The Interactions Endpoint URL field on Discord's General Information page, with the worker subdomain blurred and the path ending in /interactions](images/discord-interactions.png)
 
-Discord verifies it with a signed ping on save. A failure is almost always a `DISCORD_PUBLIC_KEY` that doesn't match the app's Verify Key, or a Worker that isn't deployed yet.
+## 7. Turn on incoming mail
 
-## 5. Try it
+Follow **one** of these two, depending on whether you have a domain.
 
-Works installed to a server or to just your own account, both enabled by default. Install link is on the Installation tab.
+### With your own domain
 
-Run `/new`, Discord's own UI shows the structured options as you fill them in:
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Compute > Email Service > Email Routing**.
+2. Click **Onboard Domain**, choose your domain and click **Done**.
+3. Open the domain's **Routing Rules** tab and turn on the **Catch-all rule**.
+4. Set its action to **Send to a Worker** and choose your Worker.
+5. Click **Save**.
 
-![Discord's slash command autocomplete for /new, with expiry set to 10 and note set to "Discord Test"](images/discord-mint.png)
+It usually starts working within 15 minutes.
 
-The reply is ephemeral, visible only to you, wherever you ran it from:
+### Without a domain
+
+Cindermail needs to check for new mail every minute. Open the file `wrangler.jsonc` in your `cindermail` folder and find this line:
+
+```json
+"crons": ["0 3 * * *"]
+```
+
+Change it to this and save the file:
+
+```json
+"crons": ["0 3 * * *", "*/1 * * * *"]
+```
+
+Then run these one at a time:
+
+```bash
+npm run cf:deploy
+```
+
+```bash
+git commit -am "Check for mail every minute"
+```
+
+```bash
+git push
+```
+
+The last two save the change to GitHub, so a later update doesn't undo it.
+
+## 8. Try it
+
+1. In the Developer Portal, open the **Installation** page. Copy the install link and open it in your browser.
+2. Add the bot to your account or to a server.
+3. In Discord, run `/new`. The bot replies with an address that only you can see.
 
 ![A Discord message showing "used /new" followed by an ephemeral reply from the Cindermail app: "Your new disposable address: xovuqshztx@vsvn.net (Discord Test), Expires in 10 days.", with "Only you can see this" underneath](images/discord-reply.png)
 
-Send that address a test email and it arrives as a DM within seconds, regardless of where `/new` was run:
+Now send an email to that address. It arrives as a DM from your bot:
 
 ![A Discord DM from the Cindermail app forwarding a received test email, with From, To, and Subject lines followed by the message body](images/discord-received.png)
 
-Mail always arrives as a DM even if you ran `/new` in a channel. Commands work anywhere the bot is; delivery only ever goes to the owner's DMs.
+You're done. You can run commands anywhere the bot is, and your mail always comes to your DMs.
 
 ## Commands
 
-Replies are ephemeral: only the person who ran the command sees them.
+| Command | What it does |
+|---|---|
+| `/new [expiry] [note]` | Creates an address |
+| `/list` | Shows your addresses |
+| `/extend <address> [expiry]` | Changes when an address expires |
+| `/note <address> [note]` | Labels an address. Leave the note empty to remove it |
+| `/torch <address>` | Ends an address for good. Use `all` to end every one |
+| `/remind [enabled]` | Sends you a DM about a day before an address expires |
+| `/webview [enabled]` | Adds a link to the full email in each DM |
 
-| Command | What it does | Rate limit |
-|---|---|---|
-| `/new [expiry] [note]` | Creates an address. Permanent unless `expiry` is set. | 1 per 30s |
-| `/list` | Your addresses, notes, and expiry. | 15 per 60s |
-| `/extend <address/id> [expiry]` | Changes when an address expires. | 15 per 60s |
-| `/note <address/id> [note]` | Labels an address. Blank clears it. | 15 per 60s |
-| `/torch <address/id\|all>` | Revokes an address. `all` asks you to confirm with a button, then revokes every active address. | 15 per 60s |
-| `/remind [enabled]` | Expiry reminder DMs. Blank shows the setting. | 15 per 60s |
-| `/webview [enabled]` | A View full email link with each message. Blank shows the setting. | 15 per 60s |
-
-`/list` shows a short 5-digit id next to each address (`#48213`). `/extend`, `/note`, and `/torch` all accept that id there too: just the digits, no `#`.
-
-## Expiry
-
-`expiry` is in **days** on both `/new` and `/extend`. `0` means permanent.
+Parts in `[ ]` are optional. Some examples:
 
 ```
-/new                                  permanent
-/new expiry: 7                        expires in 7 days
-/new expiry: 0                        permanent
-
-/extend address: x@you.com            10 days from now
-/extend address: x@you.com expiry: 5  5 days from now
-/extend address: x@you.com expiry: 0  permanent
+/new
+/new expiry: 7
+/new expiry: 7 note: netflix trial
+/extend address: 48213 expiry: 30
+/note address: 48213 note: bank alerts
+/torch address: 48213
+/torch address: all
 ```
 
-One asymmetry: bare `/new` is permanent, bare `/extend` uses the 10 day default. `/extend` should do what its name says.
+**Short ids.** `/list` shows a 5-digit id next to each address, like `#48213`. You can use it in place of the full address, without the `#`.
 
-`/extend` sets expiry relative to now rather than adding to what's left. An address with 8 days left extended by `expiry: 5` has 5 days, not 13.
+**Expiry is in days.** `0` means the address never expires. `/new` without an expiry also makes one that never expires. `/extend` counts from today, and without a number it gives you 10 days.
 
-Permanent addresses count against your limit, and `/list` shows them as `permanent` rather than a countdown. Cleanup skips them, so `/torch` is what ends one.
+**Notes** can be up to 80 characters. Only you see them.
 
-## Notes
+**Reminders are off until you turn them on** with `/remind enabled: true`. An address that lasts less than two days may expire before a reminder is sent.
 
-A random local part tells you nothing about what you used it for. `note` is an optional label, up to 80 characters, shown in `/list`:
+**Full email links are off until you turn them on** with `/webview enabled: true`. Whoever runs the bot has to set [`PUBLIC_URL`](configuration.md#the-webview) first. Links stop working after 7 days, or as soon as you run `/webview enabled: false`.
 
-```
-/new note: netflix trial
-/note address: x7k2p9qzrm@you.com note: bank alerts
-/note address: x7k2p9qzrm@you.com            clears it
-```
+**Limits.** You can have 5 active addresses, create one every 30 seconds, and use each other command 15 times a minute. You can change these in the [configuration](configuration.md).
 
-Only ever shown back to the address's owner.
+## If something goes wrong
 
-## Expiry reminders
+**Discord won't save the Interactions Endpoint URL.** Check that it ends in `/interactions`. If it does, the public key is probably wrong. Run `npx wrangler secret put DISCORD_PUBLIC_KEY` and paste the right one.
 
-Off until asked for:
+**The commands don't show up.** Do step 5 again and check the application ID. Then restart Discord.
 
-```
-/remind enabled: true     DM about a day before an address expires
-/remind enabled: false    stop
-/remind                   current setting
-```
+**The bot replies with an error.** The database is probably empty. Do step 4.
 
-One DM covering everything of yours expiring soon, with notes, so you can `/extend` what you still need.
+**Mail doesn't show up in your DMs.** Your privacy settings may block DMs from the bot. Allow DMs from the server you share with it, or add the bot to your own account.
 
-It rides the daily cleanup cron, so it lands 24 to 48 hours ahead rather than exactly a day. An address living under about two days never gets one, since no run sees it with a day still left: `/new expiry: 1` won't warn.
+**You get an address, but no mail arrives.** With your own domain, check that the catch-all rule is on and points to your Worker. If Cloudflare says other MX records exist, the domain is still set up with another email provider, so remove those records first. Without a domain, check that you changed the `crons` line, then wait a minute.
 
-`/extend` re-arms the reminder against the new expiry.
+**The terminal says `Required Worker name missing`.** You're in the wrong folder. Go to your `cindermail` folder and run the command again.
 
-Defaults are configurable, see [configuration.md](configuration.md).
+**A website won't accept the address.** Many websites block mail.tm addresses. Using your own domain usually fixes this.
 
-## Webview links
-
-Off by default, and off entirely unless the deployment set `PUBLIC_URL`.
-
-```
-/webview enabled: true      also send a "View full email" link with each message
-/webview enabled: false     stop, and delete anything still stored
-/webview                    current setting
-```
-
-The link opens a page showing the full email, which is useful when a body was
-truncated to fit a message or the mail was all images. The copy behind it is
-encrypted with a key that exists only in the link's `#fragment`, so the server
-can't read it, and it's deleted 7 days after the mail arrived. Scripts and
-remote images are blocked on the page, so opening one tells the sender
-nothing. [Full detail in configuration.md](configuration.md#the-webview).
+Still stuck? [Open an issue](https://github.com/Cindermail/cindermail/issues) and say which step you're on. Never include your tokens or secrets.

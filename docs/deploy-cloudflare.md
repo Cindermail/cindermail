@@ -1,4 +1,4 @@
-# Deploying on Cloudflare Workers
+# Manual install and upgrades
 
 One Worker, one D1 database, two modes:
 
@@ -7,20 +7,15 @@ One Worker, one D1 database, two modes:
 
 `DISPOSABLE_DOMAIN` is the only difference. Set it for the first, leave it unset for the second. Switching later is one command.
 
-> **Used the [deploy button](../README.md#deploy)?** It has already created your database, set your secrets, and deployed the Worker. You still need to:
->
-> - **Step 1**, cloning *your fork* rather than this repo, since the remaining commands run from it.
-> - **The schema load at the end of step 2.** The button leaves the database empty. Skip the `d1 create` above it, you already have one.
-> - **Step 4**, if you're using your own domain.
-> - **Step 6.**
+> New here? Follow the full guide for [Discord](discord-adapter.md), [Telegram](telegram-adapter.md) or [Slack](slack-adapter.md) instead. This page is for installing without the deploy button, and for upgrades.
 
 ## What you need
 
-- Node.js 18+, only for running these commands. Nothing runs locally once deployed.
+- Node.js 22.6 or newer, only for running these commands. Nothing runs locally once deployed.
 - A Cloudflare account.
 - A domain in that account, **domain mode only**.
 
-Every command on this page assumes your terminal's current directory is the cloned repo folder (`cd Cindermail` after cloning, per step 1). `wrangler` reads `wrangler.jsonc` from wherever you run it, so a command run from anywhere else fails with something like `Required Worker name missing` rather than doing what the command name suggests. That error means "you're in the wrong folder," not a real config problem.
+Every command on this page assumes your terminal's current directory is the cloned repo folder (`cd cindermail` after cloning, per step 1). `wrangler` reads `wrangler.jsonc` from wherever you run it, so a command run from anywhere else fails with something like `Required Worker name missing` rather than doing what the command name suggests. That error means "you're in the wrong folder," not a real config problem.
 
 `wrangler` comes from `npm install` below, so there's no global install to do. Every command here runs from the repo directory.
 
@@ -28,7 +23,7 @@ Every command on this page assumes your terminal's current directory is the clon
 
 ```bash
 git clone https://github.com/Cindermail/cindermail.git
-cd Cindermail
+cd cindermail
 npm install
 ```
 
@@ -95,7 +90,7 @@ They need to be `route1.mx.cloudflare.net`, `route2`, `route3`. If they aren't, 
 npm run cf:deploy
 ```
 
-**Domain mode:** then add a catch-all rule under Email > Email Routing with this Worker as its action. Route to a Worker, not "forward to email."
+**Domain mode:** then go to **Compute > Email Service > Email Routing**, open your domain's **Routing Rules**, and turn on the catch-all rule with this Worker as its action. Route to a Worker, not "forward to email."
 
 ## 6. Set up delivery
 
@@ -121,16 +116,26 @@ The first three are running totals in a `counters` table rather than row counts,
 
 ## Upgrading an existing deployment
 
-Fresh installs get everything from `schema.sql`. Older databases need each migration applied once:
+Fresh installs get everything from `schema.sql`. Older databases need each migration they're missing, applied once and in order. The [release notes](https://github.com/Cindermail/cindermail/releases) say which ones a version needs. Run each like this:
 
 ```bash
-npx wrangler d1 execute cinderbox --remote --file=migrations/0003_add_permanent.sql
-npx wrangler d1 execute cinderbox --remote --file=migrations/0004_add_counters.sql
-npx wrangler d1 execute cinderbox --remote --file=migrations/0005_add_received_counter.sql
-npx wrangler d1 execute cinderbox --remote --file=migrations/0006_add_note.sql
-npx wrangler d1 execute cinderbox --remote --file=migrations/0007_add_expiry_reminders.sql
+npx wrangler d1 execute cinderbox --remote --file=migrations/0011_index_deleted_inbox.sql
 ```
 
-`0003` permanent addresses, `0004`/`0005` status page totals, `0006` notes, `0007` expiry reminders. Re-run `npm run register-commands` after, so Discord picks up new command options.
+| Migration | Adds |
+|---|---|
+| `0001_add_revoked_at.sql` | When an address was torched |
+| `0002_add_receiver_data.sql` | mail.tm support |
+| `0003_add_permanent.sql` | Permanent addresses |
+| `0004_add_counters.sql` | Status page totals |
+| `0005_add_received_counter.sql` | The emails received total |
+| `0006_add_note.sql` | Notes |
+| `0007_add_expiry_reminders.sql` | Expiry reminders |
+| `0008_add_short_id.sql` | Short ids in `/list` |
+| `0009_add_webview.sql` | Webview links |
+| `0010_add_inbox.sql` | The web inbox |
+| `0011_index_deleted_inbox.sql` | Faster cleanup of stored mail |
+
+Re-run `npm run register-commands` afterward, so Discord picks up new command options.
 
 Same dashboard alternative as loading the initial schema: **D1 SQLite Database → your database → Console**, paste each migration file's contents in order, run it. `register-commands` has no dashboard equivalent either way: it's a script that talks to Discord's API directly, not a Cloudflare operation.

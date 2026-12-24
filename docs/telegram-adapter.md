@@ -1,54 +1,218 @@
-# Setting up the Telegram adapter
+# Set up Cindermail on Telegram
 
-Mail gets delivered as a Telegram message to whoever owns the address. [deploy-cloudflare.md](deploy-cloudflare.md) only gets mail as far as received and stored, so finish that first.
+This guide takes you from nothing to a working Telegram bot that hands out disposable email addresses and sends you their mail. Do the steps in order.
 
-## What you need
+## Before you start
 
-- A cloned repo with `npm install` run in it.
-- A deployed Worker (the same one from `deploy-cloudflare.md`, or a fresh one if this is the only adapter you're running).
+You need:
 
-Every command below assumes your terminal's current directory is that cloned repo folder. `wrangler` reads `wrangler.jsonc` from wherever you run it, so a command run from anywhere else (your home folder, a different project) fails with `Required Worker name missing` rather than doing what it says. That specific error means "wrong folder," not a real problem with your setup.
+- a [Cloudflare](https://dash.cloudflare.com/sign-up) account (the free plan is enough)
+- a [GitHub](https://github.com/signup) account
+- a [Telegram](https://telegram.org) account
+- [Node.js](https://nodejs.org) 22.6 or newer
+- [Git](https://git-scm.com/downloads)
 
-## 1. Create a bot
+**Do you have a domain?** You can use Cindermail with or without one.
 
-Message [@BotFather](https://t.me/BotFather) on Telegram, `/newbot`, follow the prompts. You get back a **bot token**.
+- **With your own domain:** mail arrives in seconds, and websites rarely block it. The domain must be [added to Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) first. Don't use one that already receives your email.
+- **Without a domain:** it's free, using addresses from a service called mail.tm. Mail can take up to a minute, and some websites block these addresses.
+
+## 1. Create your Telegram bot
+
+1. In Telegram, open a chat with [@BotFather](https://t.me/BotFather).
+2. Send `/newbot` and answer its questions. You choose a name and a username for the bot.
+3. BotFather replies with a **bot token**. Copy it.
 
 ![A Telegram chat with BotFather: /newbot, naming it Cindermail, username CindermailBot, ending with "Done! Congratulations on your new bot" and the HTTP API token blurred](images/telegram-create-bot.png)
 
-## 2. Set it up
+You also need a **webhook secret**. This is a password you make up, and it proves that messages really come from Telegram. Use at least 30 random letters and numbers, with no spaces or symbols. A password manager can make one for you.
 
-Two values need to reach two different systems without a typo sneaking in: the bot token goes to Cloudflare *and* gets reused in a `curl` call to Telegram below, and the webhook secret you make up yourself has to end up identical on both the Worker and in that same `curl` call. Put both in shell variables once, at the top, and every command after this (including the ones further down this page) reuses them instead of retyping anything:
+Keep both somewhere safe for the next steps, and don't share them.
+
+## 2. Deploy to Cloudflare
+
+Open the [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/Cindermail/cindermail) page. Sign in to Cloudflare and connect GitHub when it asks. Then fill in the form:
+
+| Field | What to enter |
+|---|---|
+| `DISPOSABLE_DOMAIN` | Your domain, such as `example.com`. No domain? Enter `none` |
+| `TELEGRAM_BOT_TOKEN` | Your bot token |
+| `TELEGRAM_WEBHOOK_SECRET` | The webhook secret you made up |
+| Every other field | `none` |
+
+Every field needs something in it, so enter `none` rather than leaving one empty. Don't change the names it suggests.
+
+Click **Deploy** and wait for it to finish. Two things now exist:
+
+- a copy of Cindermail on your GitHub account
+- a running Worker, which is what Cloudflare calls a small app, with an address like `https://cinderbox.your-name.workers.dev`
+
+Copy the Worker's address. You'll need it soon.
+
+## 3. Download your copy
+
+Open a terminal. On Mac that's the Terminal app, and on Windows it's PowerShell. Run these one at a time, and replace `YOUR-NAME` with your GitHub username:
 
 ```bash
-TOKEN=<paste your bot token from step 1 here>
-SECRET=$(openssl rand -hex 32)
-echo "$TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN
-echo "$SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+git clone https://github.com/YOUR-NAME/cindermail.git
 ```
-
-Run these as one sequence in the same terminal session. `$TOKEN` and `$SECRET` only exist for as long as that shell stays open, so if you close it before the next block, set them again rather than guessing what the old values were.
-
-No terminal? Same result from the dashboard: **Workers & Pages → your Worker → Settings → Variables and Secrets → Add**, **Type: Secret**, for `TELEGRAM_BOT_TOKEN`. For `TELEGRAM_WEBHOOK_SECRET`, generate the random string yourself first (any long random string works, it just has to match what you give Telegram in the next step), then add it the same way. Either path, use **Type: Secret**, never **Type: Text**. A **Text** variable is plaintext and gets silently wiped on this Worker's next deploy, since only `ADAPTERS` is declared in `wrangler.jsonc` and a redeploy makes that file the source of truth for anything not a proper Secret.
-
-Add `"telegram"` to `ADAPTERS` in `wrangler.jsonc`'s `vars` (comma-separated if Discord's there too: `"discord,telegram"`), then redeploy:
 
 ```bash
-npx wrangler deploy
+cd cindermail
 ```
-
-Now point Telegram at the same Worker, reusing `$TOKEN` and `$SECRET` from above rather than retyping either:
 
 ```bash
-curl "https://api.telegram.org/bot$TOKEN/setWebhook?url=https://<your-worker>.<your-subdomain>.workers.dev/telegram-webhook&secret_token=$SECRET"
+npm install
 ```
-
-A successful response looks like `{"ok":true,"result":true,"description":"Webhook was set"}`, but that only means Telegram accepted the request, not that the secret it now has actually matches what's saved on the Worker. If you used `$SECRET` for both commands in the same shell session, it does. If you typed either one by hand, or ran them in separate sessions, verify before assuming it works:
 
 ```bash
-curl "https://api.telegram.org/bot$TOKEN/getWebhookInfo"
+npx wrangler login
 ```
 
-Check the response for `last_error_message`. `Wrong response from the webhook: 401 Unauthorized` means the two secrets don't match. Set `$SECRET` fresh and redo the `wrangler secret put TELEGRAM_WEBHOOK_SECRET` and `setWebhook` commands above in one sitting, same shell session. No `last_error_message` and `pending_update_count: 0` means it's working.
+The last one opens your browser so you can connect your Cloudflare account. Keep this terminal open, because the next steps use it too.
+
+## 4. Set up the database
+
+Your database is empty at first. This adds the tables Cindermail needs:
+
+```bash
+npm run cf:db:init
+```
+
+If it asks whether to continue, type `y`. You only do this once.
+
+## 5. Connect Telegram to your Worker
+
+This tells Telegram where to send messages for your bot. Before you run it, replace three things:
+
+- `YOUR-TOKEN` with your bot token. Keep the word `bot` in front of it.
+- `YOUR-WORKER` with your Worker's address, without `https://`
+- `YOUR-SECRET` with your webhook secret
+
+On Mac or Linux:
+
+```bash
+curl "https://api.telegram.org/botYOUR-TOKEN/setWebhook?url=https://YOUR-WORKER/telegram-webhook&secret_token=YOUR-SECRET"
+```
+
+On Windows:
+
+```powershell
+curl.exe "https://api.telegram.org/botYOUR-TOKEN/setWebhook?url=https://YOUR-WORKER/telegram-webhook&secret_token=YOUR-SECRET"
+```
+
+It says `Webhook was set` when it's done.
+
+## 6. Turn on incoming mail
+
+Follow **one** of these two, depending on whether you have a domain.
+
+### With your own domain
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Compute > Email Service > Email Routing**.
+2. Click **Onboard Domain**, choose your domain and click **Done**.
+3. Open the domain's **Routing Rules** tab and turn on the **Catch-all rule**.
+4. Set its action to **Send to a Worker** and choose your Worker.
+5. Click **Save**.
+
+It usually starts working within 15 minutes.
+
+### Without a domain
+
+Cindermail needs to check for new mail every minute. Open the file `wrangler.jsonc` in your `cindermail` folder and find this line:
+
+```json
+"crons": ["0 3 * * *"]
+```
+
+Change it to this and save the file:
+
+```json
+"crons": ["0 3 * * *", "*/1 * * * *"]
+```
+
+Then run these one at a time:
+
+```bash
+npm run cf:deploy
+```
+
+```bash
+git commit -am "Check for mail every minute"
+```
+
+```bash
+git push
+```
+
+The last two save the change to GitHub, so a later update doesn't undo it.
+
+## 7. Try it
+
+1. In Telegram, open a chat with your bot and press **Start**.
+2. Send `/new`. The bot replies with an address.
+
+![A Telegram DM: "/new" sent, followed by the bot's reply "Your new disposable address: lr2ecymcxx@vsvn.net, Permanent, good until you torch it."](images/telegram-mint.png)
+
+Now send an email to that address. It arrives as a message from your bot:
+
+![A Telegram DM from the bot forwarding a received test email, with From, To, and Subject lines followed by the message body](images/telegram-received.png)
+
+You're done. The bot only works in a private chat, not in groups, so nobody else sees your addresses.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `/new [expiry] [note]` | Creates an address |
+| `/list` | Shows your addresses |
+| `/extend <address> [expiry]` | Changes when an address expires |
+| `/note <address> [note]` | Labels an address. Leave the note empty to remove it |
+| `/torch <address>` | Ends an address for good. Use `all` to end every one |
+| `/remind [on or off]` | Sends you a message about a day before an address expires |
+| `/webview [on or off]` | Adds a link to the full email in each message |
+
+Parts in `[ ]` are optional. Some examples:
+
+```
+/new
+/new 7
+/new 7 netflix trial
+/extend 48213 30
+/note 48213 bank alerts
+/torch 48213
+/torch all
+```
+
+**Short ids.** `/list` shows a 5-digit id next to each address, like `#48213`. You can use it in place of the full address, without the `#`.
+
+**Expiry is in days.** `0` means the address never expires. `/new` without an expiry also makes one that never expires. `/extend` counts from today, and without a number it gives you 10 days.
+
+**Notes** can be up to 80 characters. Only you see them.
+
+**Reminders are off until you turn them on** with `/remind on`. An address that lasts less than two days may expire before a reminder is sent.
+
+**Full email links are off until you turn them on** with `/webview on`. Whoever runs the bot has to set [`PUBLIC_URL`](configuration.md#the-webview) first. Links stop working after 7 days, or as soon as you run `/webview off`.
+
+**Limits.** You can have 5 active addresses, create one every 30 seconds, and use each other command 15 times a minute. You can change these in the [configuration](configuration.md).
+
+## If something goes wrong
+
+**The bot doesn't reply.** The webhook secret on your Worker may not match the one you gave Telegram. Run `npx wrangler secret put TELEGRAM_WEBHOOK_SECRET` and paste your secret, then do step 5 again with the same one.
+
+**It still doesn't reply.** The database may be empty. Do step 4.
+
+**Step 5 says `Unauthorized` or `Not Found`.** The bot token is wrong, or the word `bot` in front of it is missing.
+
+**You get an address, but no mail arrives.** With your own domain, check that the catch-all rule is on and points to your Worker. If Cloudflare says other MX records exist, the domain is still set up with another email provider, so remove those records first. Without a domain, check that you changed the `crons` line, then wait a minute.
+
+**The terminal says `Required Worker name missing`.** You're in the wrong folder. Go to your `cindermail` folder and run the command again.
+
+**A website won't accept the address.** Many websites block mail.tm addresses. Using your own domain usually fixes this.
+
+Still stuck? [Open an issue](https://github.com/Cindermail/cindermail/issues) and say which step you're on. Never include your tokens or secrets.
+
+## Advanced: a separate Worker
 
 <details>
 <summary>Running both Discord and Telegram and want them on separate Workers instead?</summary>
@@ -56,7 +220,7 @@ Check the response for `last_error_message`. `Wrong response from the webhook: 4
 Not needed for a normal setup: one Worker handling everything is the default for a reason, nothing extra to deploy or keep in sync. This only matters if you specifically want Discord and Telegram bundle-isolated from each other, so a Discord-only change can't bloat what Telegram's Worker ships, and vice versa.
 
 ```bash
-TOKEN=<paste your bot token from step 1 here>
+TOKEN=<paste your bot token here>
 SECRET=$(openssl rand -hex 32)
 echo "$TOKEN" | npx wrangler secret put TELEGRAM_BOT_TOKEN --config wrangler.telegram.jsonc
 echo "$SECRET" | npx wrangler secret put TELEGRAM_WEBHOOK_SECRET --config wrangler.telegram.jsonc
@@ -74,87 +238,3 @@ Skip that and this Worker falls back to mail.tm mode regardless of what the main
 Webhook path is `/webhook` on this second Worker (not `/telegram-webhook`), and it needs `TELEGRAM_BOT_TOKEN` set on the **main** Worker too, so it can deliver inbound mail to Telegram users. That part always runs on whichever Worker owns Email Routing and the cron, regardless of which Worker handles the webhook itself. Point `setWebhook` at this second Worker's own URL, still reusing the same `$TOKEN` and `$SECRET`.
 
 </details>
-
-## 3. Try it
-
-Message your bot `/new`. Group chats are refused: commands only work in a private chat with the bot, since Telegram has no way to send a reply that's visible only to the person who ran the command, the way a reply in a private chat already is for everyone else in it.
-
-![A Telegram DM: "/new" sent, followed by the bot's reply "Your new disposable address: lr2ecymcxx@vsvn.net, Permanent, good until you torch it."](images/telegram-mint.png)
-
-Send that address a test email and it arrives as a message within seconds:
-
-![A Telegram DM from the bot forwarding a received test email, with From, To, and Subject lines followed by the message body](images/telegram-received.png)
-
-## Commands
-
-Plain text after the command, no structured options, everything is just typed as one string:
-
-| Command | What it does | Rate limit |
-|---|---|---|
-| `/new [expiry] [note]` | Creates an address. Permanent unless `expiry` is given. | 1 per 30s |
-| `/list` | Your addresses, notes, and expiry. | 15 per 60s |
-| `/extend <address/id> [expiry]` | Changes when an address expires. | 15 per 60s |
-| `/note <address/id> [note]` | Labels an address. Blank clears it. | 15 per 60s |
-| `/torch <address/id\|all>` | Revokes an address. `all` asks you to confirm with a button, then revokes every active address. | 15 per 60s |
-| `/remind [on\|off]` | Expiry reminder messages. Blank shows the current setting. | 15 per 60s |
-| `/webview [on\|off]` | A View full email link with each message. Blank shows the current setting. | 15 per 60s |
-
-`/list` shows a short 5-digit id next to each address (`#48213`). `/extend`, `/note`, and `/torch` all accept that id there too: just the digits, no `#`.
-
-For `/new` and `/note`, a leading number is read as `expiry`; everything else is the note. For `/extend`, the address comes first and an optional trailing number is the new expiry:
-
-```
-/new                              permanent, no note
-/new 7                            expires in 7 days
-/new 7 netflix signup             expires in 7 days, noted
-/new netflix signup               permanent (no leading number), noted
-
-/extend x@you.com                 10 days from now
-/extend x@you.com 5               5 days from now
-/extend x@you.com 0               permanent
-```
-
-`expiry` is in **days** on both `/new` and `/extend`, `0` meaning permanent. One asymmetry: bare `/new` is permanent, bare `/extend` uses the 10 day default, since `/extend` should do what its name says. `/extend` also sets expiry relative to now rather than adding to what's left: an address with 8 days left extended by `5` has 5 days, not 13.
-
-Permanent addresses still count against your active-address limit, and show as `permanent` in `/list` rather than a countdown. Cleanup skips them, so `/torch` is what ends one.
-
-## Notes
-
-A random local part tells you nothing about what you used it for. A note is an optional label, up to 80 characters, shown in `/list`, visible only to the address's owner:
-
-```
-/new 0 netflix trial
-/note x7k2p9qzrm@you.com bank alerts
-/note x7k2p9qzrm@you.com              clears it
-```
-
-## Expiry reminders
-
-Off until asked for:
-
-```
-/remind on      message about a day before an address expires
-/remind off     stop
-/remind         current setting
-```
-
-One message covering everything of yours expiring soon, with notes, so you can `/extend` what you still need. It rides the daily cleanup cron, so it lands 24 to 48 hours ahead rather than exactly a day; an address living under about two days never gets one, since no run sees it with a day still left: `/new 1` won't warn. `/extend` re-arms the reminder against the new expiry.
-
-Defaults for all of the above are configurable, see [configuration.md](configuration.md).
-
-## Webview links
-
-Off by default, and off entirely unless the deployment set `PUBLIC_URL`.
-
-```
-/webview on      also send a "View full email" link with each message
-/webview off     stop, and delete anything still stored
-/webview         current setting
-```
-
-The link opens a page showing the full email, which is useful when a body was
-truncated to fit a message or the mail was all images. The copy behind it is
-encrypted with a key that exists only in the link's `#fragment`, so the server
-can't read it, and it's deleted 7 days after the mail arrived. Scripts and
-remote images are blocked on the page, so opening one tells the sender
-nothing. [Full detail in configuration.md](configuration.md#the-webview).

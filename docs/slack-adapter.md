@@ -1,22 +1,80 @@
-# Setting up the Slack adapter
+# Set up Cindermail on Slack
 
-Mail gets delivered as a Slack DM to whoever owns the address. [deploy-cloudflare.md](deploy-cloudflare.md) only gets mail as far as received and stored, so finish that first.
+This guide takes you from nothing to a working Slack app that hands out disposable email addresses and sends you their mail. Do the steps in order.
 
-## What you need
+## Before you start
 
-- A cloned repo with `npm install` run in it.
-- A deployed Worker (the same one from `deploy-cloudflare.md`, or a fresh one if this is the only adapter you're running).
-- A Slack workspace you can create an app in.
+You need:
 
-Every command below assumes your terminal's current directory is that cloned repo folder. `wrangler` reads `wrangler.jsonc` from wherever you run it, so a command run from anywhere else (your home folder, a different project) fails with `Required Worker name missing` rather than doing what it says. That specific error means "wrong folder," not a real problem with your setup.
+- a [Cloudflare](https://dash.cloudflare.com/sign-up) account (the free plan is enough)
+- a [GitHub](https://github.com/signup) account
+- a [Slack](https://slack.com) workspace where you're allowed to add apps
+- [Node.js](https://nodejs.org) 22.6 or newer
+- [Git](https://git-scm.com/downloads)
 
-## 1. Create the app from a manifest
+**Do you have a domain?** You can use Cindermail with or without one.
 
-Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** → **From an app manifest** → pick your workspace.
+- **With your own domain:** mail arrives in seconds, and websites rarely block it. The domain must be [added to Cloudflare](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/) first. Don't use one that already receives your email.
+- **Without a domain:** it's free, using addresses from a service called mail.tm. Mail can take up to a minute, and some websites block these addresses.
+
+## 1. Deploy to Cloudflare
+
+Open the [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/Cindermail/cindermail) page. Sign in to Cloudflare and connect GitHub when it asks. Then fill in the form:
+
+| Field | What to enter |
+|---|---|
+| `DISPOSABLE_DOMAIN` | Your domain, such as `example.com`. No domain? Enter `none` |
+| Every other field | `none` |
+
+Every field needs something in it, so enter `none` rather than leaving one empty. Don't change the names it suggests.
+
+Click **Deploy** and wait for it to finish. Two things now exist:
+
+- a copy of Cindermail on your GitHub account
+- a running Worker, which is what Cloudflare calls a small app, with an address like `https://cinderbox.your-name.workers.dev`
+
+Copy the Worker's address. You'll need it soon.
+
+## 2. Download your copy
+
+Open a terminal. On Mac that's the Terminal app, and on Windows it's PowerShell. Run these one at a time, and replace `YOUR-NAME` with your GitHub username:
+
+```bash
+git clone https://github.com/YOUR-NAME/cindermail.git
+```
+
+```bash
+cd cindermail
+```
+
+```bash
+npm install
+```
+
+```bash
+npx wrangler login
+```
+
+The last one opens your browser so you can connect your Cloudflare account. Keep this terminal open, because the next steps use it too.
+
+## 3. Set up the database
+
+Your database is empty at first. This adds the tables Cindermail needs:
+
+```bash
+npm run cf:db:init
+```
+
+If it asks whether to continue, type `y`. You only do this once.
+
+## 4. Create your Slack app
+
+1. Open [api.slack.com/apps](https://api.slack.com/apps) and click **Create New App**.
+2. Choose **From a manifest**, then pick your workspace.
+3. Copy the text below into a text editor. Replace every `YOUR-WORKER-URL` with your Worker's address, without `https://`.
+4. In Slack, choose the **YAML** tab, paste the text and create the app.
 
 ![Slack's "Create new app" dialog, with "From a manifest" selected as the starting point](images/slack-create-app.png)
-
-Paste this in (YAML tab), replacing `YOUR-WORKER-URL` (seven occurrences) with your actual Worker URL first: one find-and-replace, not six manual edits:
 
 ```yaml
 display_information:
@@ -37,7 +95,7 @@ features:
   slash_commands:
     - command: /cm-new
       url: https://YOUR-WORKER-URL/slack/commands
-      description: Mint a new disposable address
+      description: Create a new disposable address
       usage_hint: "[expiry] [note]"
       should_escape: false
     - command: /cm-list
@@ -78,139 +136,152 @@ settings:
   token_rotation_enabled: false
 ```
 
-Every command is prefixed `cm-` rather than the bare name: Slack rejects overly generic single-word command names outright, and `/remind` specifically collides with a real Slack built-in. The prefix is stripped back off before dispatch, so the six commands themselves work identically to Discord and Telegram.
+## 5. Allow commands in the app's DM
 
-## 2. Enable DM slash commands
-
-Left sidebar → **App Home** → **Messages Tab** → turn it on, then check **"Allow users to send Slash commands and messages from the messages tab."**
+1. In the left menu, open **App Home**.
+2. Under **Messages Tab**, turn the tab on.
+3. Check **Allow users to send Slash commands and messages from the messages tab**.
 
 ![Slack App Home settings, with the Messages Tab toggled on and "Allow users to send Slash commands and messages from the messages tab" checked](images/slack-messages-tab.png)
 
-Easy to miss, and the only step that isn't obviously part of "installing the app": without it, the app's own DM won't accept any input at all, commands included, even though the six slash commands work fine from a regular channel either way.
+## 6. Install the app
 
-## 3. Install to your workspace
-
-Left sidebar → **Install App** → **Install to Workspace**. The consent screen shows exactly the two scopes from the manifest, nothing more:
+1. In the left menu, open **Install App** and click **Install to Workspace**.
+2. Click **Allow**.
 
 ![Slack's install-consent screen, showing "Send messages as @cindermail" and "Add shortcuts and/or slash commands" as the only two requested permissions](images/slack-install.png)
 
-Click **Allow**.
+## 7. Give your Worker the Slack keys
 
-## 4. Copy the Bot Token
+You need two values from Slack.
 
-Still on **Install App** (or **OAuth & Permissions**) → **OAuth Tokens** → copy the **Bot User OAuth Token** (`xoxb-...`).
+The first is the **Bot User OAuth Token**. It's on the **Install App** page and starts with `xoxb-`:
 
 ![The OAuth Tokens panel showing a redacted Bot User OAuth Token, prefixed xoxb-, with a Copy button](images/slack-oauth-token.png)
 
-## 5. Copy the Signing Secret
-
-Left sidebar → **Basic Information** → **App Credentials** → **Signing Secret** → **Show**.
-
-![The App Credentials panel: App ID and Client ID are safe to leave visible, Client Secret and Signing Secret are masked, and the deprecated Verification Token is blocked out since unlike the other two it isn't masked by default](images/slack-signing-secret.png)
-
-App ID and Client ID aren't secret, they're public identifiers. Client Secret and Signing Secret are, and Slack masks both by default. The Verification Token below them is deprecated but still live and shown in plain text, worth blocking out of any screenshot you take of this page, same as the two secrets above it.
-
-## 6. Set both as secrets on the Worker
+In your terminal, run this and paste the token when it asks:
 
 ```bash
 npx wrangler secret put SLACK_BOT_TOKEN
+```
+
+The second is the **Signing Secret**. It's on the **Basic Information** page, under **App Credentials**. Click **Show** to see it:
+
+![The App Credentials panel: App ID and Client ID are safe to leave visible, Client Secret and Signing Secret are masked, and the deprecated Verification Token is blocked out since unlike the other two it isn't masked by default](images/slack-signing-secret.png)
+
+Run this and paste the secret when it asks:
+
+```bash
 npx wrangler secret put SLACK_SIGNING_SECRET
 ```
 
-Or skip the terminal entirely: **Workers & Pages → your Worker → Settings → Variables and Secrets → Add**, **Type: Secret**, one entry per name above, paste the value, **Deploy**. Both paths write to the same encrypted store. Just make sure the **Type** dropdown says **Secret**, not **Text**. A **Text** variable is plaintext and gets silently wiped the next time this Worker is deployed, since only `ADAPTERS` is declared in `wrangler.jsonc` and a redeploy treats that file as the source of truth for anything not a proper Secret.
+Both work like passwords, so don't share them.
 
-Add `"slack"` to `ADAPTERS` in `wrangler.jsonc`'s `vars` (comma-separated with whatever else is there: `"discord,telegram,slack"`), then redeploy:
+## 8. Turn on incoming mail
 
-```bash
-npx wrangler deploy
+Follow **one** of these two, depending on whether you have a domain.
+
+### With your own domain
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com), go to **Compute > Email Service > Email Routing**.
+2. Click **Onboard Domain**, choose your domain and click **Done**.
+3. Open the domain's **Routing Rules** tab and turn on the **Catch-all rule**.
+4. Set its action to **Send to a Worker** and choose your Worker.
+5. Click **Save**.
+
+It usually starts working within 15 minutes.
+
+### Without a domain
+
+Cindermail needs to check for new mail every minute. Open the file `wrangler.jsonc` in your `cindermail` folder and find this line:
+
+```json
+"crons": ["0 3 * * *"]
 ```
 
-Your Request URL is `/slack/commands` on that same Worker, the same one for all six commands, since Slack sends the command name in the payload rather than needing a separate endpoint per command. `/slack/interactions` is the second URL, used only for the Confirm and Cancel buttons that `/cm-torch all` shows. If you set the app up before that existed, add the `interactivity` block from the manifest above (or turn on **Interactivity & Shortcuts** and set its Request URL), otherwise those buttons will fail when clicked.
+Change it to this and save the file:
 
-## 7. Try it
+```json
+"crons": ["0 3 * * *", "*/1 * * * *"]
+```
 
-Open the app's own DM and run a command:
+Then run these one at a time:
 
-![The Slack message composer with "/cm-new 10 Slack Test" typed in, ready to send](images/slack-mint.png)
+```bash
+npm run cf:deploy
+```
 
-A reply comes back visible only to you, regardless of whether you ran it in the DM or a channel:
+```bash
+git commit -am "Check for mail every minute"
+```
+
+```bash
+git push
+```
+
+The last two save the change to GitHub, so a later update doesn't undo it.
+
+## 9. Try it
+
+1. In Slack, open the Cindermail app's DM.
+2. Send `/cm-new`. The app replies with an address that only you can see.
 
 ![A Slack DM from the Cindermail app: "Your new disposable address: tnh87pazbw@vsvn.net (Slack Test), Expires in 10 days.", marked "Only visible to you"](images/slack-reply.png)
 
-Send that address a test email and it arrives the same way Discord and Telegram deliver it: From/To/Subject header, then the body:
+Now send an email to that address. It arrives in the same DM:
 
 ![A Slack DM from the Cindermail app forwarding a received test email, with From, To, and Subject lines followed by the message body](images/slack-received.png)
 
+You're done. Every command starts with `/cm-` because Slack already uses some of the shorter names.
+
 ## Commands
 
-Every reply uses Slack's `ephemeral` response type: visible only to whoever ran the command, in a DM or any channel alike, so there's no restriction on where you run one from.
+| Command | What it does |
+|---|---|
+| `/cm-new [expiry] [note]` | Creates an address |
+| `/cm-list` | Shows your addresses |
+| `/cm-extend <address> [expiry]` | Changes when an address expires |
+| `/cm-note <address> [note]` | Labels an address. Leave the note empty to remove it |
+| `/cm-torch <address>` | Ends an address for good. Use `all` to end every one |
+| `/cm-remind [on or off]` | Sends you a DM about a day before an address expires |
+| `/cm-webview [on or off]` | Adds a link to the full email in each DM |
 
-| Command | What it does | Rate limit |
-|---|---|---|
-| `/cm-new [expiry] [note]` | Creates an address. Permanent unless `expiry` is given. | 1 per 30s |
-| `/cm-list` | Your addresses, notes, and expiry. | 15 per 60s |
-| `/cm-extend <address/id> [expiry]` | Changes when an address expires. | 15 per 60s |
-| `/cm-note <address/id> [note]` | Labels an address. Blank clears it. | 15 per 60s |
-| `/cm-torch <address/id\|all>` | Revokes an address. `all` asks you to confirm with a button, then revokes every active address. | 15 per 60s |
-| `/cm-remind [on\|off]` | Expiry reminder DMs. Blank shows the current setting. | 15 per 60s |
-| `/cm-webview [on\|off]` | A View full email link with each message. Blank shows the current setting. | 15 per 60s |
-
-`/cm-list` shows a short 5-digit id next to each address (`#48213`). `/cm-extend`, `/cm-note`, and `/cm-torch` all accept that id there too: just the digits, no `#`.
-
-Plain text after the command, no structured options: for `/cm-new` and `/cm-note`, a leading number is read as `expiry`; everything else is the note. For `/cm-extend`, the address comes first and an optional trailing number is the new expiry:
+Parts in `[ ]` are optional. Some examples:
 
 ```
-/cm-new                           permanent, no note
-/cm-new 7                         expires in 7 days
-/cm-new 7 netflix signup          expires in 7 days, noted
-/cm-new netflix signup            permanent (no leading number), noted
-
-/cm-extend x@you.com              10 days from now
-/cm-extend x@you.com 5            5 days from now
-/cm-extend x@you.com 0            permanent
+/cm-new
+/cm-new 7
+/cm-new 7 netflix trial
+/cm-extend 48213 30
+/cm-note 48213 bank alerts
+/cm-torch 48213
+/cm-torch all
 ```
 
-`expiry` is in **days** on both `/cm-new` and `/cm-extend`, `0` meaning permanent. One asymmetry: bare `/cm-new` is permanent, bare `/cm-extend` uses the 10 day default, since `/cm-extend` should do what its name says. `/cm-extend` also sets expiry relative to now rather than adding to what's left: an address with 8 days left extended by `5` has 5 days, not 13.
+**Short ids.** `/cm-list` shows a 5-digit id next to each address, like `#48213`. You can use it in place of the full address, without the `#`.
 
-Permanent addresses still count against your active-address limit, and show as `permanent` in `/cm-list` rather than a countdown. Cleanup skips them, so `/cm-torch` is what ends one.
+**Expiry is in days.** `0` means the address never expires. `/cm-new` without an expiry also makes one that never expires. `/cm-extend` counts from today, and without a number it gives you 10 days.
 
-## Notes
+**Notes** can be up to 80 characters. Only you see them.
 
-A random local part tells you nothing about what you used it for. A note is an optional label, up to 80 characters, shown in `/cm-list`, visible only to the address's owner:
+**Reminders are off until you turn them on** with `/cm-remind on`. An address that lasts less than two days may expire before a reminder is sent.
 
-```
-/cm-new 0 netflix trial
-/cm-note x7k2p9qzrm@you.com bank alerts
-/cm-note x7k2p9qzrm@you.com              clears it
-```
+**Full email links are off until you turn them on** with `/cm-webview on`. Whoever runs the bot has to set [`PUBLIC_URL`](configuration.md#the-webview) first. Links stop working after 7 days, or as soon as you run `/cm-webview off`.
 
-## Expiry reminders
+**Limits.** You can have 5 active addresses, create one every 30 seconds, and use each other command 15 times a minute. You can change these in the [configuration](configuration.md).
 
-Off until asked for:
+## If something goes wrong
 
-```
-/cm-remind on      DM about a day before an address expires
-/cm-remind off     stop
-/cm-remind         current setting
-```
+**Slack shows an error when you run a command.** Check that every `YOUR-WORKER-URL` in the manifest was replaced with your Worker's address. If the addresses are right, do step 7 again, because one of the keys may be wrong.
 
-One DM covering everything of yours expiring soon, with notes, so you can `/cm-extend` what you still need. It rides the daily cleanup cron, so it lands 24 to 48 hours ahead rather than exactly a day; an address living under about two days never gets one, since no run sees it with a day still left: `/cm-new 1` won't warn. `/cm-extend` re-arms the reminder against the new expiry.
+**You can't type in the app's DM.** Do step 5.
 
-Defaults for all of the above are configurable, see [configuration.md](configuration.md).
+**Commands still fail.** The database may be empty. Do step 3.
 
-## Webview links
+**You get an address, but no mail arrives.** With your own domain, check that the catch-all rule is on and points to your Worker. If Cloudflare says other MX records exist, the domain is still set up with another email provider, so remove those records first. Without a domain, check that you changed the `crons` line, then wait a minute.
 
-Off by default, and off entirely unless the deployment set `PUBLIC_URL`.
+**The terminal says `Required Worker name missing`.** You're in the wrong folder. Go to your `cindermail` folder and run the command again.
 
-```
-/cm-webview on      also send a "View full email" link with each message
-/cm-webview off     stop, and delete anything still stored
-/cm-webview         current setting
-```
+**A website won't accept the address.** Many websites block mail.tm addresses. Using your own domain usually fixes this.
 
-The link opens a page showing the full email, which is useful when a body was
-truncated to fit a message or the mail was all images. The copy behind it is
-encrypted with a key that exists only in the link's `#fragment`, so the server
-can't read it, and it's deleted 7 days after the mail arrived. Scripts and
-remote images are blocked on the page, so opening one tells the sender
-nothing. [Full detail in configuration.md](configuration.md#the-webview).
+Still stuck? [Open an issue](https://github.com/Cindermail/cindermail/issues) and say which step you're on. Never include your tokens or secrets.
