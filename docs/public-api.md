@@ -8,6 +8,8 @@ Everything lives at this address:
 https://api.cindermail.xyz
 ```
 
+> Just need an address? Get one in your browser on the [free email page](https://cindermail.xyz/mail/).
+>
 > Want addresses in Discord, Telegram or Slack instead? You don't need this page. Follow the guide for [Discord](discord-adapter.md), [Telegram](telegram-adapter.md) or [Slack](slack-adapter.md).
 
 ## How it works
