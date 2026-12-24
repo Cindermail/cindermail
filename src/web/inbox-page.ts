@@ -20,13 +20,13 @@ export function renderInboxPage(nonce: string): string {
     color-scheme: dark;
     --text: #f4f1ee; --muted: #a9a29c; --dim: #8b847e; --accent: #f08030; --warn: #f0b25a; --bad: #ff8a80;
     --glass: rgba(255,255,255,.045); --line: rgba(255,255,255,.09); --hover: rgba(255,255,255,.05); --sel: rgba(240,128,48,.14); --solid: #17141a;
-    --hot: linear-gradient(135deg, #ffa24d, #f38020 52%, #e8590c);
+    --hot: #d08350;
     --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
     --ease: cubic-bezier(.16,1,.3,1);
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: #07060a; color: var(--text); font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(700px 500px at 8% -5%, rgba(240,128,48,.28), transparent 70%), radial-gradient(800px 600px at 100% 15%, rgba(150,60,200,.16), transparent 70%), radial-gradient(700px 600px at 45% 110%, rgba(240,80,40,.16), transparent 70%); }
+  body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(700px 500px at 8% -5%, rgba(240,128,48,.09), transparent 70%), radial-gradient(800px 600px at 100% 15%, rgba(150,60,200,.06), transparent 70%), radial-gradient(700px 600px at 45% 110%, rgba(240,80,40,.05), transparent 70%); }
   button, input { font: inherit; color: inherit; }
   button { cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -40,7 +40,7 @@ export function renderInboxPage(nonce: string): string {
   .btn.on { background: var(--sel); border-color: rgba(240,128,48,.5); }
   .btn.danger { color: var(--bad); }
   .btn.danger:hover { border-color: #ff6b6b; }
-  .primary, .newbtn { background: var(--hot); color: #180d04; font-weight: 650; border: 1px solid transparent; box-shadow: 0 8px 24px -10px rgba(243,128,32,.8), inset 0 0 0 1px rgba(255,255,255,.2); transition: transform .15s; }
+  .primary, .newbtn { background: var(--hot); color: #180d04; font-weight: 650; border: 1px solid transparent; transition: transform .15s; }
   .primary:hover, .newbtn:hover { transform: translateY(-1px); }
 
   .app { position: relative; height: 100vh; height: 100dvh; min-height: 520px; display: flex; flex-direction: column; gap: 12px; padding: 12px; }
@@ -166,10 +166,10 @@ export function renderInboxPage(nonce: string): string {
   .set .grow { flex: 1; min-width: 0; }
   .toggle { flex: none; width: 46px; height: 27px; border-radius: 99px; background: rgba(255,255,255,.1); border: 1px solid var(--line); position: relative; }
   .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 19px; height: 19px; border-radius: 50%; background: #cfcac5; transition: transform .2s var(--ease); }
-  .toggle[aria-checked="true"] { background: linear-gradient(135deg, #ffa24d, #e8590c); border-color: transparent; }
+  .toggle[aria-checked="true"] { background: var(--hot); border-color: transparent; }
   .toggle[aria-checked="true"]::after { transform: translateX(19px); background: #fff; }
   .meter { height: 6px; background: rgba(240,128,48,.16); border-radius: 4px; margin-top: 10px; overflow: hidden; }
-  .meter i { display: block; height: 100%; background: linear-gradient(90deg, #f38020, #ffb877); border-radius: 4px; }
+  .meter i { display: block; height: 100%; background: var(--hot); border-radius: 4px; }
 
   @media (max-width: 1100px) { .panes { grid-template-columns: 220px 300px minmax(0, 1fr); } }
   @media (max-width: 900px) {
