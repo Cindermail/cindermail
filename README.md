@@ -16,24 +16,33 @@
 
 ---
 
-Give out `x7k2p9qzrm@yourdomain.com` instead of your real address. Mail sent to it gets parsed and delivered straight to you, on Discord, Telegram, or Slack. Torch it when you're done.
+Cindermail gives you throwaway email addresses. Use one to sign up somewhere, and its mail shows up in your Discord, Telegram or Slack DMs. Torch it when you're done.
 
 ![Example delivery](docs/images/example-dm.png)
 
-Addresses sit on a domain you own, so nothing flags them as disposable the way public temp-mail domains get flagged. Runs on Cloudflare's free tier: Email Routing receives, D1 stores, one Worker does the rest. Nothing to keep alive.
+- **Your own domain.** Addresses on a domain you own rarely get blocked the way public temp-mail does.
+- **No domain? Still works.** It uses free addresses from the [Cindermail public API](docs/public-api.md) instead.
+- **Runs on Cloudflare's free plan.** One Worker and one database. There's no server to look after.
+- **Nothing kept by default.** Mail is read in memory and delivered. Saved copies are optional.
 
-No domain? Leave one setting unset and it uses free addresses from the [Cindermail public API](docs/public-api.md).
+## Set it up
 
-## Deploy
+Pick where you want your mail. Each guide covers everything from start to finish, and has a prompt you can paste into an AI agent to do it with you:
+
+- [Discord](docs/discord-adapter.md)
+- [Telegram](docs/telegram-adapter.md)
+- [Slack](docs/slack-adapter.md)
+
+You can run more than one at once.
+
+Already know your way around? This button copies the repo to your GitHub, creates the database and deploys the Worker. You still need to load the database schema and connect your chat app afterwards, and the guides show how.
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Cindermail/cindermail)
 
-Forks the repo, creates the database, deploys the Worker, prompts for your domain and credentials for whichever platforms you fill in (Discord, Telegram, Slack, any combination, type `none` in any field you want to skip). `none` for the domain means it uses the public API's addresses.
-
-The button can't do everything: you still load the database schema and connect your chat platform. Follow the full guide for [Discord](docs/discord-adapter.md), [Telegram](docs/telegram-adapter.md) or [Slack](docs/slack-adapter.md).
-
 <details>
 <summary>Prefer a local clone</summary>
+
+You need Node.js 22.6 or newer.
 
 ```bash
 git clone https://github.com/Cindermail/cindermail.git
@@ -41,47 +50,64 @@ cd cindermail
 npm install && npm run setup
 ```
 
-The wizard asks the same questions and writes the same config, plus it offers to set Discord's, Telegram's, and Slack's credentials interactively, one at a time. Use this if you'll be changing the code.
+The setup wizard asks for your domain and chat app credentials, then lists the steps that are left. See [Manual install and upgrades](docs/deploy-cloudflare.md).
 
 </details>
 
 ## Commands
 
-| | |
+| Command | What it does |
 |---|---|
-| `/new [expiry] [note]` | A fresh address. Permanent unless given an expiry in days. |
-| `/list` | Your addresses, with notes, expiry, and how many of your quota you're using. |
-| `/extend <address/id> [expiry]` | Change when one expires. `expiry: 0` makes it permanent. |
-| `/note <address/id> [note]` | Label one. Blank clears it. |
-| `/remind [on/off]` | Opt in to a message a day before an address expires. |
-| `/webview [on/off]` | Opt in to a "View full email" link with each message. Off by default. |
-| `/torch <address/id\|all>` | Kill it. `all` asks you to confirm with a button, then kills every active address. |
+| `/new [expiry] [note]` | Creates an address. Permanent unless you give it an expiry in days. |
+| `/list` | Shows your addresses, with notes, expiry and how many you have left. |
+| `/extend <address/id> [expiry]` | Changes when an address expires. `0` makes it permanent. |
+| `/note <address/id> [note]` | Labels an address. Leave the note out to clear it. |
+| `/remind [on/off]` | Messages you a day before an address expires. |
+| `/webview [on/off]` | Adds a "View full email" link to each message. Off by default. |
+| `/torch <address/id\|all>` | Deletes an address. `all` asks you to confirm, then deletes every one. |
 
-`/list` shows a short 5-digit id next to each address (`#48213`). `/extend`, `/note`, and `/torch` all accept that id instead: just the digits, no `#`.
+`/list` shows a 5-digit id next to each address, such as `#48213`. You can type that id, without the `#`, instead of the full address.
 
-Same seven commands across Discord, Telegram, and Slack; exact syntax differs slightly per platform (Discord takes structured options, Telegram and Slack read plain text after the command, and Slack's are prefixed `/cm-` since Slack rejects bare generic command names). Discord and Slack replies are ephemeral, visible only to whoever ran the command; Telegram only works in a private chat with the bot for the same reason, since it has no ephemeral-reply equivalent. Details in [docs/discord-adapter.md](docs/discord-adapter.md), [docs/telegram-adapter.md](docs/telegram-adapter.md), and [docs/slack-adapter.md](docs/slack-adapter.md).
+On Slack, commands start with `/cm-`, such as `/cm-new`. On Telegram, they only work in a private chat with the bot. On Discord and Slack, only you can see the replies.
 
 ## How it works
 
-1. `/new` mints a random address owned by whoever ran it.
-2. Give it out. Mail sent there comes back to you, not to wherever you used it.
-3. Mail arrives, the Worker looks up the owner. Unknown, expired or torched addresses are dropped: no bounce, nothing logged.
-4. Otherwise it's parsed (HTML to text, links intact, attachments forwarded) and delivered to you.
+1. `/new` creates a random address that belongs to you.
+2. Mail sent to it reaches your Worker, which looks up the owner.
+3. The email is turned into a readable message and sent to your DMs with its attachments.
+4. Mail to unknown, expired or torched addresses is dropped.
 
-A daily cron deletes expired and torched addresses, clears stale rate-limit rows, and sends expiry reminders.
+With your own domain, mail arrives through Cloudflare Email Routing within seconds. Without one, your Worker checks the public API every minute, and mail passes through Cindermail's servers on the way.
 
-`/webview on` adds a "View full email" link to each delivered message, for when a body was truncated or the mail was all images. It stores a copy of the body, encrypted with a key held only in the link's fragment, so the Worker can't read it back. Copies are deleted after 7 days, `/webview off` deletes them immediately, and the page blocks scripts and remote images so opening one tells the sender nothing. It needs a `PUBLIC_URL`; without one the command can't be switched on.
+## Optional extras
 
-An optional web inbox keeps mail where you can read and manage it in a browser, signed in with Discord. It needs an R2 bucket and two secrets, and stored mail is readable by whoever runs the deployment. See [docs/configuration.md](docs/configuration.md#the-web-inbox).
+**Full email links.** `/webview on` adds a link to each message, for long emails or ones that are mostly images. The copy is encrypted with a key that's only in the link, and it's deleted after 7 days. This needs `PUBLIC_URL` to be set.
 
-The Worker root serves a status page with running totals, also available as JSON at `/counters`. Counts only, no addresses or owners.
+**Web inbox.** Read and manage your mail in a browser, signed in with Discord. Stored mail is encrypted, but whoever runs the deployment holds the key and can read it. It needs an R2 bucket and two secrets. [Set it up](docs/configuration.md#the-web-inbox).
+
+![The web inbox, with sample mail](docs/images/web-inbox.png)
+
+**Status page.** Your Worker's address shows running totals, also available as JSON at `/counters`. It never shows addresses or owners.
 
 ## Limits
 
-- Each person can hold 5 active addresses at once by default (`MAX_ACTIVE_ADDRESSES`).
-- Message bodies cap at 1500 characters inline on Discord, 3500 on Telegram and Slack; longer is attached as `message.txt`.
-- Inbound HTML caps at 256KB before parsing. Parsing cost scales quadratically, and anyone who learns an address can send to it.
-- Attachments forward up to 25MB combined per email on Discord, or 50MB per file on Telegram and Slack. Anything over budget is dropped with a note, not the whole batch.
+| | |
+|---|---|
+| Active addresses | 5 per person. Change it with `MAX_ACTIVE_ADDRESSES`. |
+| Message length | 1,500 characters on Discord, 3,500 on Telegram and Slack. The rest is attached as a file. |
+| Attachments | 25 MB per email on Discord, 50 MB per file on Telegram and Slack. |
+
+Every setting is in [Configuration](docs/configuration.md).
+
+## Working on the code
+
+```bash
+npm install
+npm test
+npm run typecheck
+```
+
+[Architecture](docs/architecture.md) explains how the code is organized.
 
 ## License
 
