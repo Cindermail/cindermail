@@ -2,6 +2,26 @@
 
 This guide takes you from nothing to a working Discord bot that hands out disposable email addresses and sends you their mail. Do the steps in order.
 
+## Set it up with an AI agent
+
+Using Claude Code, Cursor or another AI agent that can run commands on your computer? Paste this in and it will walk you through the whole guide:
+
+```text
+Set up Cindermail on Discord for me. Follow this guide from start to finish:
+https://cindermail.xyz/docs/discord-adapter.md
+
+Run the terminal steps yourself. When a step needs me to click something
+in Discord, GitHub or Cloudflare, tell me exactly what to do and wait.
+
+Never ask me to paste tokens or secrets into this chat. Have me type them
+into the deploy form or my own terminal.
+
+Check that each step worked before moving on. We're done when /new gives me
+an address and a test email reaches my DMs.
+```
+
+Doing it yourself? Start here:
+
 ## Before you start
 
 You need:
@@ -27,7 +47,9 @@ You need:
 
 Keep all three somewhere safe for the next steps. The token works like a password for your bot, so don't share it.
 
-## 2. Deploy to Cloudflare
+## 2. Copy the repo and deploy it
+
+This step copies the Cindermail repo to your GitHub account and puts it online. The deploy page makes the copy for you, so you don't need to fork anything.
 
 Open the [Deploy to Cloudflare](https://deploy.workers.cloudflare.com/?url=https://github.com/Cindermail/cindermail) page. Sign in to Cloudflare and connect GitHub when it asks. Then fill in the form:
 
@@ -43,12 +65,14 @@ Every field needs something in it, so enter `none` rather than leaving one empty
 
 Click **Deploy** and wait for it to finish. Two things now exist:
 
-- a copy of Cindermail on your GitHub account
+- your own copy of the repo, at `https://github.com/YOUR-NAME/cindermail`
 - a running Worker, which is what Cloudflare calls a small app, with an address like `https://cinderbox.your-name.workers.dev`
 
-Copy the Worker's address. You'll need it soon.
+Open your copy on GitHub to check that it's there. Then copy the Worker's address, because you'll need it soon.
 
 ## 3. Download your copy
+
+Now download the copy that the last step made on your GitHub account.
 
 Open a terminal. On Mac that's the Terminal app, and on Windows it's PowerShell. Run these one at a time, and replace `YOUR-NAME` with your GitHub username:
 
@@ -68,7 +92,7 @@ npm install
 npx wrangler login
 ```
 
-The last one opens your browser so you can connect your Cloudflare account. Keep this terminal open, because the next steps use it too.
+If Git asks you to sign in, use your GitHub account. The last command opens your browser so you can connect your Cloudflare account. Keep this terminal open, because the next steps use it too.
 
 ## 4. Set up the database
 
