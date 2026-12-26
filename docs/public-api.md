@@ -50,6 +50,7 @@ Everything except the first three needs your token.
 ## Limits
 
 - 8 requests a second for each IP address. Over that, you get a `429`: wait 10 seconds.
+- 100 new addresses a day for each IP address.
 - Mail is kept for 7 days, up to 40 MB for each address.
 - Addresses last until you delete them, and can't be created again after that.
 - Receiving only. You can't send mail.
